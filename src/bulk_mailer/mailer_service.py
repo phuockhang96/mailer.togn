@@ -14,6 +14,7 @@ from email.utils import formataddr
 from threading import Event
 from typing import Protocol
 
+import certifi
 from keyring.errors import KeyringError
 
 from bulk_mailer.account_rotator import AccountRotator
@@ -53,6 +54,11 @@ class SmtpClient(Protocol):
 SmtpFactory = Callable[[str, int, str, float], SmtpClient]
 
 
+def _create_ssl_context() -> ssl.SSLContext:
+    """Build a verified TLS context using certifi CA bundle for reliable Windows/macOS delivery."""
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 def default_smtp_factory(host: str, port: int, security: str, timeout: float) -> SmtpClient:
     """Create a real smtplib client according to security mode."""
     if security == "SSL":
@@ -60,7 +66,7 @@ def default_smtp_factory(host: str, port: int, security: str, timeout: float) ->
             host,
             port,
             timeout=timeout,
-            context=ssl.create_default_context(),
+            context=_create_ssl_context(),
         )
     return smtplib.SMTP(host, port, timeout=timeout)
 
@@ -104,7 +110,7 @@ def _authenticated_client(
         with client:
             client.ehlo()
             if account.security == "STARTTLS":
-                client.starttls(context=ssl.create_default_context())
+                client.starttls(context=_create_ssl_context())
                 client.ehlo()
             client.login(account.login_username, password)
             yield client

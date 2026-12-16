@@ -1,6 +1,9 @@
 import pytest
 from pathlib import Path
 
+from openpyxl import Workbook
+import datetime as dt
+
 from bulk_mailer.models import Recipient, SendResult
 from bulk_mailer.recipient_io import (
     export_report_csv,
@@ -10,6 +13,7 @@ from bulk_mailer.recipient_io import (
     import_recipients,
     import_recipients_from_csv,
     import_recipients_from_xlsx,
+    import_recipients_with_headers,
 )
 
 
@@ -83,7 +87,34 @@ class TestRecipientIO:
         export_sample_xlsx(xlsx_file)
 
         assert len(import_recipients(csv_file)) == 2
-        assert len(import_recipients(xlsx_file)) == 3
+        assert len(import_recipients(xlsx_file)) == 2
 
         with pytest.raises(ValueError, match="không hỗ trợ"):
             import_recipients(tmp_path / "bad.txt")
+
+    def test_imports_welcome_vina_excel_structure_with_dates_and_mailto(self, tmp_path: Path) -> None:
+        xlsx_file = tmp_path / "welcome_vina.xlsx"
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["Họ và tên", "Số CMND/CCCD", "Ngày tháng năm sinh", "Tên công ty", "Email cty"])
+        ws.append([
+            "Dương Thị Yến",
+            "024194010339",
+            dt.date(1994, 6, 21),
+            "Công ty TNHH Heng Li New Materials Việt Nam",
+            "mailto:dchi87877@gmail.com",
+        ])
+        wb.save(xlsx_file)
+        wb.close()
+
+        headers, recipients = import_recipients_with_headers(xlsx_file)
+
+        assert headers == ("Họ và tên", "Số CMND/CCCD", "Ngày tháng năm sinh", "Tên công ty", "Email cty")
+        assert len(recipients) == 1
+        rec = recipients[0]
+        assert rec.email == "dchi87877@gmail.com"
+        assert rec.full_name == "Dương Thị Yến"
+        assert rec.contract_number == "024194010339"
+        col_map = rec.column_dict()
+        assert col_map["Ngày tháng năm sinh"] == "21/06/1994"
+        assert col_map["Tên công ty"] == "Công ty TNHH Heng Li New Materials Việt Nam"

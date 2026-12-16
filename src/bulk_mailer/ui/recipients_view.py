@@ -1,4 +1,4 @@
-"""Tab 2: Recipient list management (manual entry + Excel/CSV import)."""
+"""Tab 2: Dynamic Excel/CSV recipient list & inline editor (Liquid Glass)."""
 
 from __future__ import annotations
 
@@ -9,20 +9,27 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
-from bulk_mailer.models import Recipient
-from bulk_mailer.recipient_io import export_sample_xlsx, import_recipients
+from bulk_mailer.models import DEFAULT_EXCEL_COLUMNS, Recipient
+from bulk_mailer.recipient_io import export_sample_xlsx, import_recipients_with_headers
+from bulk_mailer.template_engine import render_email_for_recipient
 from bulk_mailer.ui.theme import (
-    COLOR_CARD,
     COLOR_DANGER,
     COLOR_DANGER_HOVER,
     COLOR_MUTED,
+    COLOR_NEUTRAL_BTN,
+    COLOR_NEUTRAL_BTN_HOVER,
+    COLOR_NEUTRAL_BTN_TEXT,
     COLOR_PRIMARY,
     COLOR_PRIMARY_HOVER,
     COLOR_SUCCESS,
     COLOR_SUCCESS_HOVER,
+    COLOR_TEXT,
     FONT_BODY,
     FONT_SMALL,
     FONT_TITLE,
+    RADIUS_BUTTON,
+    glass_card,
+    glass_entry,
     set_entry_text,
 )
 from bulk_mailer.validators import validate_email
@@ -32,12 +39,13 @@ if TYPE_CHECKING:
 
 
 class RecipientsView(ctk.CTkFrame):
-    """Manage recipients with individual names and contract numbers."""
+    """Import any Excel/CSV table and auto-bind columns to email placeholders."""
 
     def __init__(self, master: ctk.CTkFrame, app: BulkMailerApp) -> None:
         super().__init__(master, fg_color="transparent")
         self._app = app
         self._editing_id: str | None = None
+        self._table_columns: tuple[str, ...] = DEFAULT_EXCEL_COLUMNS
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(3, weight=1)
@@ -49,159 +57,216 @@ class RecipientsView(ctk.CTkFrame):
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 6))
-        ctk.CTkLabel(header, text="2. Danh sách người nhận & Số hợp đồng", font=FONT_TITLE).pack(
-            anchor="w"
-        )
+        header.grid(row=0, column=0, sticky="ew", padx=22, pady=(18, 6))
+        ctk.CTkLabel(
+            header, text="2. Dữ liệu Excel & Danh sách gửi", font=FONT_TITLE, text_color=COLOR_TEXT
+        ).pack(anchor="w")
         self._stats_label = ctk.CTkLabel(header, text="", font=FONT_BODY, text_color=COLOR_MUTED)
-        self._stats_label.pack(anchor="w", pady=(2, 0))
+        self._stats_label.pack(anchor="w", pady=(3, 0))
 
     def _build_toolbar(self) -> None:
-        bar = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=10)
-        bar.grid(row=1, column=0, sticky="ew", padx=20, pady=6)
+        bar = glass_card(self)
+        bar.grid(row=1, column=0, sticky="ew", padx=22, pady=6)
 
         ctk.CTkButton(
             bar,
-            text="Import Excel (.xlsx) / CSV",
+            text="Nạp file Excel (.xlsx) / CSV",
+            height=36,
+            corner_radius=RADIUS_BUTTON,
             fg_color=COLOR_PRIMARY,
             hover_color=COLOR_PRIMARY_HOVER,
             command=self._import_file,
-        ).pack(side="left", padx=(12, 6), pady=10)
+        ).pack(side="left", padx=(14, 8), pady=12)
 
         ctk.CTkButton(
             bar,
-            text="Tải file Excel mẫu",
+            text="Tải file Excel mẫu (5 cột)",
+            height=36,
+            corner_radius=RADIUS_BUTTON,
             fg_color=COLOR_SUCCESS,
             hover_color=COLOR_SUCCESS_HOVER,
             command=self._export_sample,
-        ).pack(side="left", padx=6, pady=10)
+        ).pack(side="left", padx=6, pady=12)
 
         ctk.CTkButton(
             bar,
-            text="Xóa dòng đang chọn",
+            text="Xóa dòng chọn",
+            height=36,
+            corner_radius=RADIUS_BUTTON,
             fg_color=COLOR_DANGER,
             hover_color=COLOR_DANGER_HOVER,
             command=self._delete_selected,
-        ).pack(side="left", padx=6, pady=10)
+        ).pack(side="left", padx=6, pady=12)
 
         ctk.CTkButton(
             bar,
-            text="Xóa toàn bộ",
-            fg_color="gray45",
-            hover_color="gray35",
+            text="Xóa tất cả",
+            height=36,
+            corner_radius=RADIUS_BUTTON,
+            fg_color=COLOR_NEUTRAL_BTN,
+            hover_color=COLOR_NEUTRAL_BTN_HOVER,
+            text_color=COLOR_NEUTRAL_BTN_TEXT,
             command=self._clear_all,
-        ).pack(side="right", padx=12, pady=10)
+        ).pack(side="right", padx=14, pady=12)
 
     def _build_entry_bar(self) -> None:
-        form = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=10)
-        form.grid(row=2, column=0, sticky="ew", padx=20, pady=6)
-        form.grid_columnconfigure((0, 1, 2), weight=1)
+        form = glass_card(self)
+        form.grid(row=2, column=0, sticky="ew", padx=22, pady=6)
+        form.grid_columnconfigure((0, 1, 2, 3, 4), weight=1)
 
-        ctk.CTkLabel(form, text="Email người nhận *", font=FONT_SMALL).grid(
-            row=0, column=0, sticky="w", padx=(12, 6), pady=(8, 2)
-        )
-        ctk.CTkLabel(form, text="Tên người nhận (thay thế)", font=FONT_SMALL).grid(
-            row=0, column=1, sticky="w", padx=6, pady=(8, 2)
-        )
-        ctk.CTkLabel(form, text="Số hợp đồng (thay thế)", font=FONT_SMALL).grid(
-            row=0, column=2, sticky="w", padx=6, pady=(8, 2)
-        )
+        labels = [
+            ("Họ và tên", "Nguyễn Văn An"),
+            ("Số CMND/CCCD", "024194010339"),
+            ("Ngày tháng năm sinh", "21/06/1994"),
+            ("Tên công ty", "Công ty TNHH ABC"),
+            ("Email cty *", "hr@company.vn"),
+        ]
+        entries: list[ctk.CTkEntry] = []
+        for idx, (label, placeholder) in enumerate(labels):
+            ctk.CTkLabel(form, text=label, font=FONT_SMALL, text_color=COLOR_MUTED).grid(
+                row=0, column=idx, sticky="w", padx=(14 if idx == 0 else 6, 6), pady=(10, 2)
+            )
+            entry = glass_entry(form, placeholder_text=placeholder)
+            entry.grid(row=1, column=idx, sticky="ew", padx=(14 if idx == 0 else 6, 6), pady=(0, 12))
+            entries.append(entry)
 
-        self._email_entry = ctk.CTkEntry(form, placeholder_text="khachhang@example.com")
-        self._email_entry.grid(row=1, column=0, sticky="ew", padx=(12, 6), pady=(0, 10))
+        (
+            self._name_entry,
+            self._id_entry,
+            self._dob_entry,
+            self._company_entry,
+            self._email_entry,
+        ) = entries
 
-        self._name_entry = ctk.CTkEntry(form, placeholder_text="Nguyễn Văn An")
-        self._name_entry.grid(row=1, column=1, sticky="ew", padx=6, pady=(0, 10))
-
-        self._contract_entry = ctk.CTkEntry(form, placeholder_text="HD-2026-001")
-        self._contract_entry.grid(row=1, column=2, sticky="ew", padx=6, pady=(0, 10))
-
+        btn_box = ctk.CTkFrame(form, fg_color="transparent")
+        btn_box.grid(row=1, column=5, padx=(6, 14), pady=(0, 12))
         self._save_btn = ctk.CTkButton(
-            form,
-            text="Thêm vào danh sách",
-            width=150,
+            btn_box,
+            text="Thêm dòng",
+            width=105,
+            height=34,
+            corner_radius=RADIUS_BUTTON,
             fg_color=COLOR_PRIMARY,
             hover_color=COLOR_PRIMARY_HOVER,
             command=self._add_or_update,
         )
-        self._save_btn.grid(row=1, column=3, padx=(6, 6), pady=(0, 10))
-
+        self._save_btn.pack(side="left", padx=(0, 6))
         ctk.CTkButton(
-            form,
-            text="Hủy sửa",
-            width=75,
-            fg_color="gray45",
-            hover_color="gray35",
+            btn_box,
+            text="Hủy",
+            width=56,
+            height=34,
+            corner_radius=RADIUS_BUTTON,
+            fg_color=COLOR_NEUTRAL_BTN,
+            hover_color=COLOR_NEUTRAL_BTN_HOVER,
+            text_color=COLOR_NEUTRAL_BTN_TEXT,
             command=self._reset_entry,
-        ).grid(row=1, column=4, padx=(0, 12), pady=(0, 10))
+        ).pack(side="left")
 
     def _build_table(self) -> None:
-        wrapper = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=12)
-        wrapper.grid(row=3, column=0, sticky="nsew", padx=20, pady=(6, 20))
+        wrapper = glass_card(self)
+        wrapper.grid(row=3, column=0, sticky="nsew", padx=22, pady=(6, 22))
         wrapper.grid_columnconfigure(0, weight=1)
         wrapper.grid_rowconfigure(1, weight=1)
 
-        ctk.CTkLabel(
+        self._table_hint = ctk.CTkLabel(
             wrapper,
-            text="Nhấp đúp (double-click) vào một dòng bất kỳ để sửa nhanh Tên người nhận hoặc Số hợp đồng.",
+            text="Chỉ cần nạp file Excel — app tự khớp toàn bộ cột [Họ và tên], [Số CMND/CCCD], [Ngày tháng năm sinh], [Tên công ty] với nội dung mẫu. Nhấp đúp dòng để sửa.",
             font=FONT_SMALL,
             text_color=COLOR_MUTED,
-        ).grid(row=0, column=0, sticky="w", padx=12, pady=(8, 4))
+        )
+        self._table_hint.grid(row=0, column=0, sticky="w", padx=14, pady=(10, 4))
 
-        table_container = ctk.CTkFrame(wrapper, fg_color="transparent")
-        table_container.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
-        table_container.grid_columnconfigure(0, weight=1)
-        table_container.grid_rowconfigure(0, weight=1)
+        self._table_container = ctk.CTkFrame(wrapper, fg_color="transparent")
+        self._table_container.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
+        self._table_container.grid_columnconfigure(0, weight=1)
+        self._table_container.grid_rowconfigure(0, weight=1)
 
-        columns = ("stt", "email", "full_name", "contract_number", "check")
-        self._tree = ttk.Treeview(table_container, columns=columns, show="headings", selectmode="extended")
-        self._tree.heading("stt", text="#")
-        self._tree.heading("email", text="Email người nhận")
-        self._tree.heading("full_name", text="Tên người nhận")
-        self._tree.heading("contract_number", text="Số hợp đồng")
-        self._tree.heading("check", text="Kiểm tra")
+        self._tree: ttk.Treeview | None = None
+        self._rebuild_treeview(DEFAULT_EXCEL_COLUMNS)
 
-        self._tree.column("stt", width=48, anchor="center", stretch=False)
-        self._tree.column("email", width=260, anchor="w")
-        self._tree.column("full_name", width=210, anchor="w")
-        self._tree.column("contract_number", width=160, anchor="w")
-        self._tree.column("check", width=170, anchor="w")
+    def _rebuild_treeview(self, excel_cols: tuple[str, ...]) -> None:
+        for child in self._table_container.winfo_children():
+            child.destroy()
 
-        y_scroll = ttk.Scrollbar(table_container, orient="vertical", command=self._tree.yview)
-        self._tree.configure(yscrollcommand=y_scroll.set)
-        self._tree.grid(row=0, column=0, sticky="nsew")
+        self._table_columns = excel_cols or DEFAULT_EXCEL_COLUMNS
+        col_ids = ["stt", *[f"col_{i}" for i in range(len(self._table_columns))], "check"]
+
+        tree = ttk.Treeview(
+            self._table_container,
+            columns=col_ids,
+            show="headings",
+            selectmode="extended",
+            style="Glass.Treeview",
+        )
+        tree.heading("stt", text="#")
+        tree.column("stt", width=44, anchor="center", stretch=False)
+
+        for idx, col_name in enumerate(self._table_columns):
+            cid = f"col_{idx}"
+            tree.heading(cid, text=col_name)
+            width = 230 if "công ty" in col_name.lower() or "email" in col_name.lower() else 145
+            tree.column(cid, width=width, anchor="w")
+
+        tree.heading("check", text="Khớp mẫu")
+        tree.column("check", width=155, anchor="w")
+
+        y_scroll = ttk.Scrollbar(self._table_container, orient="vertical", command=tree.yview)
+        x_scroll = ttk.Scrollbar(self._table_container, orient="horizontal", command=tree.xview)
+        tree.configure(yscrollcommand=y_scroll.set, xscrollcommand=x_scroll.set)
+
+        tree.grid(row=0, column=0, sticky="nsew")
         y_scroll.grid(row=0, column=1, sticky="ns")
-        self._tree.bind("<Double-1>", self._on_double_click)
+        x_scroll.grid(row=1, column=0, sticky="ew")
+        tree.bind("<Double-1>", self._on_double_click)
+        self._tree = tree
 
     def _add_or_update(self) -> None:
-        email = self._email_entry.get().strip()
         full_name = self._name_entry.get().strip()
-        contract_number = self._contract_entry.get().strip()
+        id_number = self._id_entry.get().strip()
+        dob = self._dob_entry.get().strip()
+        company = self._company_entry.get().strip()
+        email = self._email_entry.get().strip()
 
         if not validate_email(email):
-            messagebox.showerror("Email không hợp lệ", "Vui lòng nhập địa chỉ email người nhận hợp lệ.")
+            messagebox.showerror("Email không hợp lệ", "Vui lòng nhập địa chỉ Email cty hợp lệ.")
             return
 
+        new_cols = (
+            ("Họ và tên", full_name),
+            ("Số CMND/CCCD", id_number),
+            ("Ngày tháng năm sinh", dob),
+            ("Tên công ty", company),
+            ("Email cty", email),
+        )
+
         if self._editing_id:
-            updated_list = [
-                Recipient(
-                    id=rec.id,
-                    email=email,
-                    full_name=full_name,
-                    contract_number=contract_number,
-                    extra_fields=rec.extra_fields,
-                )
-                if rec.id == self._editing_id
-                else rec
-                for rec in self._app.recipients
-            ]
+            updated_list = []
+            for rec in self._app.recipients:
+                if rec.id == self._editing_id:
+                    merged = dict(rec.columns)
+                    for k, v in new_cols:
+                        merged[k] = v
+                    updated_list.append(
+                        Recipient(
+                            id=rec.id,
+                            email=email,
+                            full_name=full_name,
+                            contract_number=id_number,
+                            extra_fields=rec.extra_fields,
+                            columns=tuple(merged.items()),
+                        )
+                    )
+                else:
+                    updated_list.append(rec)
             self._app.set_recipients(updated_list)
         else:
             new_rec = Recipient(
                 id=uuid.uuid4().hex,
                 email=email,
                 full_name=full_name,
-                contract_number=contract_number,
+                contract_number=id_number,
+                columns=new_cols,
             )
             self._app.set_recipients([*self._app.recipients, new_rec])
 
@@ -209,7 +274,7 @@ class RecipientsView(ctk.CTkFrame):
         self.refresh()
 
     def _on_double_click(self, event: Event) -> None:  # type: ignore[type-arg]
-        if self._tree.identify_region(event.x, event.y) != "cell":
+        if self._tree is None or self._tree.identify_region(event.x, event.y) != "cell":
             return
         rec_id = self._tree.identify_row(event.y)
         if not rec_id:
@@ -217,13 +282,18 @@ class RecipientsView(ctk.CTkFrame):
         for rec in self._app.recipients:
             if rec.id == rec_id:
                 self._editing_id = rec.id
+                col_map = rec.column_dict()
+                set_entry_text(self._name_entry, col_map.get("Họ và tên", rec.full_name))
+                set_entry_text(self._id_entry, col_map.get("Số CMND/CCCD", rec.contract_number))
+                set_entry_text(self._dob_entry, col_map.get("Ngày tháng năm sinh", ""))
+                set_entry_text(self._company_entry, col_map.get("Tên công ty", ""))
                 set_entry_text(self._email_entry, rec.email)
-                set_entry_text(self._name_entry, rec.full_name)
-                set_entry_text(self._contract_entry, rec.contract_number)
-                self._save_btn.configure(text="Cập nhật dòng")
+                self._save_btn.configure(text="Cập nhật")
                 break
 
     def _delete_selected(self) -> None:
+        if self._tree is None:
+            return
         selected = set(self._tree.selection())
         if not selected:
             messagebox.showinfo("Chưa chọn dòng", "Hãy chọn ít nhất 1 dòng trong bảng để xóa.")
@@ -239,7 +309,7 @@ class RecipientsView(ctk.CTkFrame):
             return
         if not messagebox.askyesno("Xác nhận", "Xóa toàn bộ danh sách người nhận hiện tại?"):
             return
-        self._app.set_recipients([])
+        self._app.set_recipients([], columns=DEFAULT_EXCEL_COLUMNS)
         self._reset_entry()
         self.refresh()
 
@@ -251,9 +321,9 @@ class RecipientsView(ctk.CTkFrame):
         if not file_path:
             return
         try:
-            imported = import_recipients(Path(file_path))
+            headers, imported = import_recipients_with_headers(Path(file_path))
         except Exception as exc:
-            messagebox.showerror("Lỗi đọc file", f"Không thể import file:\n{exc}")
+            messagebox.showerror("Lỗi đọc file", f"Không thể nạp file:\n{exc}")
             return
 
         if not imported:
@@ -262,72 +332,100 @@ class RecipientsView(ctk.CTkFrame):
 
         if self._app.recipients:
             replace_all = messagebox.askyesnocancel(
-                "Import danh sách",
-                f"Đọc được {len(imported)} người nhận.\n\n"
+                "Nạp danh sách từ Excel",
+                f"Đọc được {len(imported)} dòng ({len(headers)} cột).\n\n"
                 "- Chọn Yes: Thay thế toàn bộ danh sách hiện tại\n"
                 "- Chọn No: Nối thêm vào cuối danh sách hiện tại",
             )
             if replace_all is None:
                 return
             combined = imported if replace_all else [*self._app.recipients, *imported]
+            new_cols = headers if replace_all else self._app.excel_columns
         else:
             combined = imported
+            new_cols = headers
 
-        self._app.set_recipients(combined)
+        self._app.set_recipients(combined, columns=new_cols or DEFAULT_EXCEL_COLUMNS)
         self.refresh()
-        messagebox.showinfo("Import thành công", f"Đã nạp {len(imported)} người nhận.")
+        cols_preview = ", ".join(f"[{h}]" for h in new_cols)
+        messagebox.showinfo(
+            "Nạp Excel thành công",
+            f"Đã nạp {len(imported)} người nhận.\n"
+            f"Các biến cột sẵn sàng tự động điền:\n{cols_preview}",
+        )
 
     def _export_sample(self) -> None:
         file_path = filedialog.asksaveasfilename(
             title="Lưu file Excel mẫu",
             defaultextension=".xlsx",
-            initialfile="mau_danh_sach_hop_dong.xlsx",
+            initialfile="mau_danh_sach_welcome_vina.xlsx",
             filetypes=[("Excel Workbook", "*.xlsx")],
         )
         if not file_path:
             return
         try:
             export_sample_xlsx(Path(file_path))
-            messagebox.showinfo("Đã lưu file mẫu", f"File mẫu đã được tạo tại:\n{file_path}")
+            messagebox.showinfo("Đã lưu file mẫu", f"File mẫu 5 cột đã được tạo tại:\n{file_path}")
         except OSError as exc:
             messagebox.showerror("Lỗi lưu file", str(exc))
 
     def _reset_entry(self) -> None:
         self._editing_id = None
-        for entry in (self._email_entry, self._name_entry, self._contract_entry):
+        for entry in (
+            self._name_entry,
+            self._id_entry,
+            self._dob_entry,
+            self._company_entry,
+            self._email_entry,
+        ):
             set_entry_text(entry, "")
-        self._save_btn.configure(text="Thêm vào danh sách")
+        self._save_btn.configure(text="Thêm dòng")
 
     def refresh(self) -> None:
+        target_cols = self._app.excel_columns or DEFAULT_EXCEL_COLUMNS
+        if self._tree is None or target_cols != self._table_columns:
+            self._rebuild_treeview(target_cols)
+
+        assert self._tree is not None
         for item in self._tree.get_children():
             self._tree.delete(item)
 
+        tpl = self._app.app_state.template
+        cfg = self._app.app_state.placeholder_config
         valid_count = 0
         invalid_count = 0
+
         for idx, rec in enumerate(self._app.recipients, start=1):
-            issues: list[str] = []
+            col_map = rec.column_dict()
+            row_values: list[object] = [idx]
+            for col_name in self._table_columns:
+                if col_name in col_map:
+                    row_values.append(col_map[col_name])
+                elif col_name == "Họ và tên":
+                    row_values.append(rec.full_name)
+                elif col_name == "Số CMND/CCCD":
+                    row_values.append(rec.contract_number)
+                elif col_name == "Email cty":
+                    row_values.append(rec.email)
+                else:
+                    row_values.append("")
+
+            status_text = "✓ Sẵn sàng gửi"
             if not validate_email(rec.email):
-                issues.append("Email lỗi")
-            if not rec.full_name.strip():
-                issues.append("Thiếu tên")
-            if not rec.contract_number.strip():
-                issues.append("Thiếu số HĐ")
-
-            if issues:
+                status_text = "⚠ Email không hợp lệ"
                 invalid_count += 1
-                status_text = "⚠ " + ", ".join(issues)
             else:
-                valid_count += 1
-                status_text = "✓ Hợp lệ"
+                try:
+                    render_email_for_recipient(tpl, rec, cfg)
+                    valid_count += 1
+                except ValueError as exc:
+                    status_text = f"⚠ {exc}"
+                    invalid_count += 1
 
-            self._tree.insert(
-                "",
-                "end",
-                iid=rec.id,
-                values=(idx, rec.email, rec.full_name, rec.contract_number, status_text),
-            )
+            row_values.append(status_text)
+            self._tree.insert("", "end", iid=rec.id, values=tuple(row_values))
 
         total = len(self._app.recipients)
         self._stats_label.configure(
-            text=f"Tổng: {total} người nhận | Hợp lệ: {valid_count} | Cần kiểm tra: {invalid_count}"
+            text=f"Tổng: {total} dòng Excel  •  Sẵn sàng: {valid_count}  •  Cần kiểm tra: {invalid_count}"
         )

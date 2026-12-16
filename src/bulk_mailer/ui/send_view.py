@@ -1,4 +1,4 @@
-"""Tab 4: Bulk sending control, multi-account rotation config, live progress, and report export."""
+"""Tab 4: Bulk sending control, multi-account rotation, live progress, and report export (Liquid Glass)."""
 
 from __future__ import annotations
 
@@ -14,20 +14,26 @@ import customtkinter as ctk
 from bulk_mailer.models import MailAccount, Recipient, SendConfig, SendMode, SendResult, SendSummary
 from bulk_mailer.recipient_io import export_report_csv, export_report_xlsx
 from bulk_mailer.ui.theme import (
-    COLOR_CARD,
     COLOR_DANGER,
     COLOR_DANGER_HOVER,
     COLOR_MUTED,
+    COLOR_NEUTRAL_BTN,
+    COLOR_NEUTRAL_BTN_HOVER,
+    COLOR_NEUTRAL_BTN_TEXT,
     COLOR_PRIMARY,
     COLOR_PRIMARY_HOVER,
     COLOR_SUCCESS,
     COLOR_SUCCESS_HOVER,
+    COLOR_TEXT,
     COLOR_WARNING,
     COLOR_WARNING_HOVER,
     FONT_BODY,
     FONT_SMALL,
     FONT_SUBTITLE,
     FONT_TITLE,
+    RADIUS_BUTTON,
+    glass_card,
+    glass_entry,
     set_entry_text,
 )
 from bulk_mailer.validators import validate_send_config
@@ -70,32 +76,35 @@ class SendView(ctk.CTkFrame):
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 6))
-        ctk.CTkLabel(header, text="4. Gửi hàng loạt & Báo cáo kết quả", font=FONT_TITLE).pack(anchor="w")
+        header.grid(row=0, column=0, sticky="ew", padx=22, pady=(18, 6))
+        ctk.CTkLabel(
+            header, text="4. Gửi hàng loạt & Báo cáo kết quả", font=FONT_TITLE, text_color=COLOR_TEXT
+        ).pack(anchor="w")
         self._overview_label = ctk.CTkLabel(header, text="", font=FONT_BODY, text_color=COLOR_MUTED)
-        self._overview_label.pack(anchor="w", pady=(2, 0))
+        self._overview_label.pack(anchor="w", pady=(3, 0))
 
     def _build_config_card(self) -> None:
-        card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=12)
-        card.grid(row=1, column=0, sticky="ew", padx=20, pady=6)
+        card = glass_card(self)
+        card.grid(row=1, column=0, sticky="ew", padx=22, pady=6)
         card.grid_columnconfigure(1, weight=1)
 
         self._build_mode_row(card)
         self._build_delay_row(card)
 
-    def _build_mode_row(self, card: ctk.CTkFrame) -> None:
-        ctk.CTkLabel(card, text="Chế độ nhiều tài khoản:", font=FONT_SUBTITLE).grid(
-            row=0, column=0, sticky="w", padx=14, pady=(10, 6)
-        )
+    def _build_mode_row(self, card: ctk.CTkBaseClass) -> None:
+        ctk.CTkLabel(
+            card, text="Chế độ nhiều tài khoản:", font=FONT_SUBTITLE, text_color=COLOR_TEXT
+        ).grid(row=0, column=0, sticky="w", padx=16, pady=(12, 6))
         self._mode_var = ctk.StringVar(value="round_robin")
         mode_frame = ctk.CTkFrame(card, fg_color="transparent")
-        mode_frame.grid(row=0, column=1, columnspan=3, sticky="w", padx=8, pady=(10, 6))
+        mode_frame.grid(row=0, column=1, columnspan=3, sticky="w", padx=8, pady=(12, 6))
 
         ctk.CTkRadioButton(
             mode_frame,
-            text="Tự động xoay vòng tất cả tài khoản đang bật (Chống spam)",
+            text="Tự động xoay vòng tất cả tài khoản đang bật",
             variable=self._mode_var,
             value="round_robin",
+            text_color=COLOR_TEXT,
             command=self._on_mode_change,
         ).pack(side="left", padx=(0, 16))
         ctk.CTkRadioButton(
@@ -103,27 +112,38 @@ class SendView(ctk.CTkFrame):
             text="Chỉ dùng 1 tài khoản:",
             variable=self._mode_var,
             value="single",
+            text_color=COLOR_TEXT,
             command=self._on_mode_change,
         ).pack(side="left", padx=(0, 8))
 
         self._single_acc_var = ctk.StringVar(value="(Chưa có tài khoản)")
         self._single_acc_menu = ctk.CTkOptionMenu(
-            mode_frame, values=["(Chưa có tài khoản)"], variable=self._single_acc_var, width=250
+            mode_frame,
+            values=["(Chưa có tài khoản)"],
+            variable=self._single_acc_var,
+            width=250,
+            corner_radius=RADIUS_BUTTON,
+            fg_color=COLOR_PRIMARY,
+            button_color=COLOR_PRIMARY_HOVER,
         )
         self._single_acc_menu.pack(side="left")
 
-    def _build_delay_row(self, card: ctk.CTkFrame) -> None:
-        ctk.CTkLabel(card, text="Delay giữa mỗi mail (giây):", font=FONT_BODY).grid(
-            row=1, column=0, sticky="w", padx=14, pady=(4, 12)
-        )
+    def _build_delay_row(self, card: ctk.CTkBaseClass) -> None:
+        ctk.CTkLabel(
+            card, text="Delay giữa mỗi mail (giây):", font=FONT_BODY, text_color=COLOR_TEXT
+        ).grid(row=1, column=0, sticky="w", padx=16, pady=(4, 14))
         delay_frame = ctk.CTkFrame(card, fg_color="transparent")
-        delay_frame.grid(row=1, column=1, columnspan=3, sticky="w", padx=8, pady=(4, 12))
+        delay_frame.grid(row=1, column=1, columnspan=3, sticky="w", padx=8, pady=(4, 14))
 
-        ctk.CTkLabel(delay_frame, text="Từ:", font=FONT_SMALL).pack(side="left", padx=(0, 4))
-        self._delay_min_entry = ctk.CTkEntry(delay_frame, width=70)
+        ctk.CTkLabel(delay_frame, text="Từ:", font=FONT_SMALL, text_color=COLOR_MUTED).pack(
+            side="left", padx=(0, 4)
+        )
+        self._delay_min_entry = glass_entry(delay_frame, width=70)
         self._delay_min_entry.pack(side="left", padx=(0, 10))
-        ctk.CTkLabel(delay_frame, text="Đến:", font=FONT_SMALL).pack(side="left", padx=(0, 4))
-        self._delay_max_entry = ctk.CTkEntry(delay_frame, width=70)
+        ctk.CTkLabel(delay_frame, text="Đến:", font=FONT_SMALL, text_color=COLOR_MUTED).pack(
+            side="left", padx=(0, 4)
+        )
+        self._delay_max_entry = glass_entry(delay_frame, width=70)
         self._delay_max_entry.pack(side="left", padx=(0, 12))
         ctk.CTkLabel(
             delay_frame,
@@ -133,28 +153,31 @@ class SendView(ctk.CTkFrame):
         ).pack(side="left")
 
     def _build_controls_and_progress(self) -> None:
-        box = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=12)
-        box.grid(row=2, column=0, sticky="ew", padx=20, pady=6)
+        box = glass_card(self)
+        box.grid(row=2, column=0, sticky="ew", padx=22, pady=6)
         box.grid_columnconfigure(0, weight=1)
 
         self._build_action_buttons(box)
-        self._progress_bar = ctk.CTkProgressBar(box, height=14)
+        self._progress_bar = ctk.CTkProgressBar(
+            box, height=12, corner_radius=8, progress_color=COLOR_PRIMARY
+        )
         self._progress_bar.set(0)
-        self._progress_bar.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 6))
+        self._progress_bar.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 8))
 
         self._status_label = ctk.CTkLabel(
             box, text="Sẵn sàng gửi.", font=FONT_BODY, text_color=COLOR_MUTED
         )
-        self._status_label.grid(row=2, column=0, sticky="w", padx=12, pady=(0, 10))
+        self._status_label.grid(row=2, column=0, sticky="w", padx=14, pady=(0, 12))
 
-    def _build_action_buttons(self, box: ctk.CTkFrame) -> None:
+    def _build_action_buttons(self, box: ctk.CTkBaseClass) -> None:
         btn_bar = ctk.CTkFrame(box, fg_color="transparent")
-        btn_bar.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 8))
+        btn_bar.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 10))
 
         self._start_btn = ctk.CTkButton(
             btn_bar,
             text="Bắt đầu gửi hàng loạt",
-            height=36,
+            height=38,
+            corner_radius=RADIUS_BUTTON,
             fg_color=COLOR_SUCCESS,
             hover_color=COLOR_SUCCESS_HOVER,
             command=lambda: self._start_sending(retry_failed_only=False),
@@ -164,7 +187,8 @@ class SendView(ctk.CTkFrame):
         self._pause_btn = ctk.CTkButton(
             btn_bar,
             text="Tạm dừng",
-            height=36,
+            height=38,
+            corner_radius=RADIUS_BUTTON,
             state="disabled",
             fg_color=COLOR_WARNING,
             hover_color=COLOR_WARNING_HOVER,
@@ -175,7 +199,8 @@ class SendView(ctk.CTkFrame):
         self._cancel_btn = ctk.CTkButton(
             btn_bar,
             text="Hủy gửi",
-            height=36,
+            height=38,
+            corner_radius=RADIUS_BUTTON,
             state="disabled",
             fg_color=COLOR_DANGER,
             hover_color=COLOR_DANGER_HOVER,
@@ -186,7 +211,8 @@ class SendView(ctk.CTkFrame):
         self._retry_btn = ctk.CTkButton(
             btn_bar,
             text="Gửi lại mail lỗi",
-            height=36,
+            height=38,
+            corner_radius=RADIUS_BUTTON,
             state="disabled",
             fg_color=COLOR_PRIMARY,
             hover_color=COLOR_PRIMARY_HOVER,
@@ -197,29 +223,31 @@ class SendView(ctk.CTkFrame):
         self._export_btn = ctk.CTkButton(
             btn_bar,
             text="Xuất báo cáo Excel/CSV",
-            height=36,
+            height=38,
+            corner_radius=RADIUS_BUTTON,
             state="disabled",
-            fg_color="gray45",
-            hover_color="gray35",
+            fg_color=COLOR_NEUTRAL_BTN,
+            hover_color=COLOR_NEUTRAL_BTN_HOVER,
+            text_color=COLOR_NEUTRAL_BTN_TEXT,
             command=self._export_report,
         )
         self._export_btn.pack(side="right")
 
     def _build_log_table(self) -> None:
-        wrapper = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=12)
-        wrapper.grid(row=3, column=0, sticky="nsew", padx=20, pady=(6, 20))
+        wrapper = glass_card(self)
+        wrapper.grid(row=3, column=0, sticky="nsew", padx=22, pady=(6, 22))
         wrapper.grid_columnconfigure(0, weight=1)
         wrapper.grid_rowconfigure(0, weight=1)
 
         cols = ("stt", "email", "name", "contract", "sender", "status", "detail")
-        self._tree = ttk.Treeview(wrapper, columns=cols, show="headings")
+        self._tree = ttk.Treeview(wrapper, columns=cols, show="headings", style="Glass.Treeview")
         headings = [
             ("stt", "#", 44, "center", False),
             ("email", "Email nhận", 190, "w", True),
-            ("name", "Tên người nhận", 140, "w", True),
-            ("contract", "Số hợp đồng", 110, "w", True),
+            ("name", "Họ và tên", 150, "w", True),
+            ("contract", "Số CMND/CCCD", 125, "w", True),
             ("sender", "Tài khoản gửi", 180, "w", True),
-            ("status", "Trạng thái", 100, "center", True),
+            ("status", "Trạng thái", 110, "center", True),
             ("detail", "Chi tiết", 230, "w", True),
         ]
         for col_id, label, width, anchor, stretch in headings:
@@ -228,8 +256,8 @@ class SendView(ctk.CTkFrame):
 
         y_scroll = ttk.Scrollbar(wrapper, orient="vertical", command=self._tree.yview)
         self._tree.configure(yscrollcommand=y_scroll.set)
-        self._tree.grid(row=0, column=0, sticky="nsew", padx=(10, 0), pady=10)
-        y_scroll.grid(row=0, column=1, sticky="ns", padx=(0, 10), pady=10)
+        self._tree.grid(row=0, column=0, sticky="nsew", padx=(12, 0), pady=12)
+        y_scroll.grid(row=0, column=1, sticky="ns", padx=(0, 12), pady=12)
 
     def _load_config(self) -> None:
         cfg = self._app.app_state.send_config
@@ -408,8 +436,8 @@ class SendView(ctk.CTkFrame):
         self._tree.yview_moveto(1.0)
         self._status_label.configure(
             text=(
-                f"Đang gửi {self._processed_in_run}/{self._total_in_run} | "
-                f"Thành công: {self._sent_in_run} | Thất bại: {self._failed_in_run}"
+                f"Đang gửi {self._processed_in_run}/{self._total_in_run}  •  "
+                f"Thành công: {self._sent_in_run}  •  Thất bại: {self._failed_in_run}"
             )
         )
 
@@ -417,8 +445,8 @@ class SendView(ctk.CTkFrame):
         self._reset_run_buttons()
         self._status_label.configure(
             text=(
-                f"Hoàn tất! Tổng: {summary.total} | Thành công: {summary.sent} | "
-                f"Thất bại: {summary.failed} | Đã hủy: {summary.cancelled}"
+                f"Hoàn tất! Tổng: {summary.total}  •  Thành công: {summary.sent}  •  "
+                f"Thất bại: {summary.failed}  •  Đã hủy: {summary.cancelled}"
             )
         )
         messagebox.showinfo(
@@ -504,7 +532,7 @@ class SendView(ctk.CTkFrame):
         capacity = sum(a.max_per_run for a in enabled)
         self._overview_label.configure(
             text=(
-                f"Tài khoản đang bật: {len(enabled)} (tổng giới hạn {capacity} mail/đợt) • "
+                f"Tài khoản đang bật: {len(enabled)} (giới hạn {capacity} mail/đợt)  •  "
                 f"Người nhận: {len(self._app.recipients)}"
             )
         )

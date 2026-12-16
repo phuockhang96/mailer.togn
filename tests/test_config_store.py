@@ -54,8 +54,10 @@ class TestConfigStore:
         missing_store = ConfigStore(tmp_path / "missing.json")
         default_state = missing_store.load()
         assert default_state.accounts == ()
-        assert "{{ten_nguoi_nhan}}" in default_state.template.body
-        assert "{{so_hop_dong}}" in default_state.template.body
+        assert "[Họ và tên]" in default_state.template.body
+        assert "[Tên công ty]" in default_state.template.body
+        assert "[Số CMND/CCCD]" in default_state.template.body
+        assert "[Ngày tháng năm sinh]" in default_state.template.body
 
         corrupt_file = tmp_path / "corrupt.json"
         corrupt_file.write_text("{not valid json", encoding="utf-8")

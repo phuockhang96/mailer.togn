@@ -152,3 +152,33 @@ class TestTemplateEngine:
         assert "javascript:" not in safe.lower()
         assert "Content-Security-Policy" in safe
         assert "Hello" in safe
+
+    def test_renders_welcome_vina_bracket_placeholders_from_excel_columns(self) -> None:
+        from bulk_mailer.models import WELCOME_VINA_BODY, WELCOME_VINA_SUBJECT
+
+        template = EmailTemplate(subject=WELCOME_VINA_SUBJECT, body=WELCOME_VINA_BODY, is_html=False)
+        recipient = Recipient(
+            id="wv1",
+            email="dchi87877@gmail.com",
+            full_name="Dương Thị Yến",
+            contract_number="024194010339",
+            columns=(
+                ("Họ và tên", "Dương Thị Yến"),
+                ("Số CMND/CCCD", "024194010339"),
+                ("Ngày tháng năm sinh", "21/06/1994"),
+                ("Tên công ty", "Công ty TNHH Heng Li New Materials Việt Nam"),
+                ("Email cty", "dchi87877@gmail.com"),
+            ),
+        )
+
+        rendered = render_email_for_recipient(template, recipient)
+
+        assert rendered.subject == "Đề nghị hỗ trợ phối hợp xác minh nhân sự - Dương Thị Yến (024194010339)"
+        assert "Kính gửi: Công ty TNHH Heng Li New Materials Việt Nam" in rendered.body
+        assert "ÔNG/BÀ Dương Thị Yến" in rendered.body
+        assert "Số CMND/CCCD: 024194010339" in rendered.body
+        assert "sinh ngày: 21/06/1994" in rendered.body
+        assert "[Họ và tên]" not in rendered.body
+        assert "[Tên công ty]" not in rendered.body
+        assert "[Số CMND/CCCD]" not in rendered.body
+        assert "[Ngày tháng năm sinh]" not in rendered.body

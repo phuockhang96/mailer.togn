@@ -1,15 +1,17 @@
-"""Template rendering engine for per-recipient personalization."""
+"""Template rendering engine for per-recipient personalization (supports [Excel Column] and {{key}})."""
 
 from __future__ import annotations
 
 import html as html_lib
 import re
+import unicodedata
 from html.parser import HTMLParser
 
 from bulk_mailer.models import EmailTemplate, PlaceholderConfig, Recipient, RenderedEmail
 from bulk_mailer.validators import sanitize_header_value
 
 EXTRA_PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
+BRACKET_PLACEHOLDER_PATTERN = re.compile(r"\[([^\[\]\r\n]+)\]")
 IGNORED_HTML_TAGS = frozenset({"style", "script", "head"})
 BLOCK_HTML_TAGS = frozenset({"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4"})
 DANGEROUS_PREVIEW_TAG_RE = re.compile(
@@ -30,6 +32,13 @@ PREVIEW_CSP_META = (
     '<meta http-equiv="Content-Security-Policy" '
     "content=\"default-src 'none'; style-src 'unsafe-inline'; img-src https:;\">"
 )
+
+
+def _normalize_key(label: str) -> str:
+    replaced = label.strip().replace("đ", "d").replace("Đ", "D")
+    decomposed = unicodedata.normalize("NFKD", replaced)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"[^A-Za-z0-9]+", "_", ascii_only.lower()).strip("_")
 
 
 def sanitize_html_for_preview(html_content: str) -> str:
@@ -92,23 +101,59 @@ def _resolve_value(
     raise ValueError(f"Thiếu {field_label} cho người nhận này (và chưa bật giá trị mặc định).")
 
 
+def _build_recipient_lookup(recipient: Recipient) -> tuple[dict[str, str], dict[str, str]]:
+    """Build exact-key and normalized-key lookups from recipient columns and extra fields."""
+    exact: dict[str, str] = {}
+    normalized: dict[str, str] = {}
+
+    for col_name, col_val in recipient.columns:
+        clean_name = col_name.strip()
+        if not clean_name:
+            continue
+        exact[clean_name] = col_val
+        norm = _normalize_key(clean_name)
+        if norm:
+            normalized[norm] = col_val
+
+    for key, val in recipient.extra_fields:
+        exact[key] = val
+        norm = _normalize_key(key)
+        if norm and norm not in normalized:
+            normalized[norm] = val
+
+    # Provide canonical aliases for Name, Contract/CCCD, and Email
+    if recipient.full_name and "ho_va_ten" not in normalized:
+        normalized["ho_va_ten"] = recipient.full_name
+    if recipient.full_name and "ten_nguoi_nhan" not in normalized:
+        normalized["ten_nguoi_nhan"] = recipient.full_name
+    if recipient.contract_number:
+        for alias in ("so_hop_dong", "so_cmnd_cccd", "cmnd_cccd", "cccd"):
+            if alias not in normalized:
+                normalized[alias] = recipient.contract_number
+    if recipient.email:
+        for alias in ("email", "email_cty", "email_cong_ty"):
+            if alias not in normalized:
+                normalized[alias] = recipient.email
+
+    return exact, normalized
+
+
 def _single_pass_replace(
     text: str,
     exact_tokens: dict[str, str],
-    extra_fields: dict[str, str],
+    col_exact: dict[str, str],
+    col_normalized: dict[str, str],
     *,
+    allow_empty_fallback: bool,
     escape_html: bool,
 ) -> str:
-    """Replace all placeholders in a single regex pass to prevent double substitution."""
+    """Replace all configured, [Column], and {{key}} placeholders in one pass."""
     patterns: list[str] = []
-    # Longest exact tokens first to avoid partial prefix matches
     for token in sorted(exact_tokens.keys(), key=len, reverse=True):
         if token:
             patterns.append(re.escape(token))
-    if extra_fields:
-        patterns.append(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
-    if not patterns:
-        return text
+    patterns.append(r"\[([^\[\]\r\n]+)\]")
+    patterns.append(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
 
     combined_re = re.compile("|".join(patterns))
 
@@ -116,12 +161,36 @@ def _single_pass_replace(
         matched_text = match.group(0)
         if matched_text in exact_tokens:
             value = exact_tokens[matched_text]
-        else:
-            extra_key = match.group(1)
-            if extra_key is None or extra_key not in extra_fields:
-                return matched_text
-            value = extra_fields[extra_key]
-        return html_lib.escape(value) if escape_html else value
+            return html_lib.escape(value) if escape_html else value
+
+        bracket_label = match.group(1)
+        if bracket_label is not None:
+            key_exact = bracket_label.strip()
+            key_norm = _normalize_key(key_exact)
+            if key_exact in col_exact:
+                val = col_exact[key_exact].strip()
+                if not val and not allow_empty_fallback:
+                    raise ValueError(f"Thiếu giá trị cột [{key_exact}] cho người nhận này.")
+                return html_lib.escape(val) if escape_html else val
+            if key_norm in col_normalized:
+                val = col_normalized[key_norm].strip()
+                if not val and not allow_empty_fallback:
+                    raise ValueError(f"Thiếu giá trị cột [{key_exact}] cho người nhận này.")
+                return html_lib.escape(val) if escape_html else val
+            return matched_text
+
+        brace_key = match.group(2)
+        if brace_key is not None:
+            key_norm = _normalize_key(brace_key)
+            if brace_key in col_exact:
+                val = col_exact[brace_key]
+                return html_lib.escape(val) if escape_html else val
+            if key_norm in col_normalized:
+                val = col_normalized[key_norm]
+                return html_lib.escape(val) if escape_html else val
+            return matched_text
+
+        return matched_text
 
     return combined_re.sub(_replace_match, text)
 
@@ -138,6 +207,11 @@ def detect_placeholders(
     for token in (cfg.name_token, cfg.contract_token):
         if token and token in combined and token not in found:
             found.append(token)
+
+    for match in BRACKET_PLACEHOLDER_PATTERN.finditer(combined):
+        full_token = match.group(0)
+        if full_token not in found:
+            found.append(full_token)
 
     for match in EXTRA_PLACEHOLDER_PATTERN.finditer(combined):
         full_token = match.group(0)
@@ -175,20 +249,29 @@ def render_email_for_recipient(
     )
 
     exact_tokens: dict[str, str] = {}
-    if cfg.name_token:
+    if cfg.name_token and name_used:
         exact_tokens[cfg.name_token] = resolved_name
-    if cfg.contract_token:
+    if cfg.contract_token and contract_used:
         exact_tokens[cfg.contract_token] = resolved_contract
 
-    extra_fields = dict(recipient.extra_fields)
+    col_exact, col_normalized = _build_recipient_lookup(recipient)
 
     rendered_subject = sanitize_header_value(
-        _single_pass_replace(template.subject, exact_tokens, extra_fields, escape_html=False)
+        _single_pass_replace(
+            template.subject,
+            exact_tokens,
+            col_exact,
+            col_normalized,
+            allow_empty_fallback=cfg.allow_empty_fallback,
+            escape_html=False,
+        )
     )
     rendered_body = _single_pass_replace(
         template.body,
         exact_tokens,
-        extra_fields,
+        col_exact,
+        col_normalized,
+        allow_empty_fallback=cfg.allow_empty_fallback,
         escape_html=template.is_html,
     )
     return RenderedEmail(

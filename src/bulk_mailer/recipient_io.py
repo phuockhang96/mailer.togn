@@ -1,20 +1,35 @@
-"""Excel (.xlsx) and CSV (.csv) import/export for recipients and send reports."""
+"""Excel (.xlsx) and CSV (.csv) import/export for dynamic-column recipients and send reports."""
 
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import re
 import unicodedata
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from openpyxl import Workbook, load_workbook
 
-from bulk_mailer.models import Recipient, SendResult
+from bulk_mailer.models import DEFAULT_EXCEL_COLUMNS, Recipient, SendResult
 from bulk_mailer.validators import sanitize_csv_cell
 
-EMAIL_HEADER_ALIASES = {"email", "mail", "e_mail", "dia_chi_email", "dia_chi_mail"}
+EMAIL_HEADER_ALIASES = {
+    "email",
+    "mail",
+    "e_mail",
+    "email_cty",
+    "email_cong_ty",
+    "mail_cty",
+    "mail_cong_ty",
+    "company_email",
+    "dia_chi_email",
+    "dia_chi_mail",
+    "email_nhan",
+    "email_nguoi_nhan",
+}
 NAME_HEADER_ALIASES = {
     "ten",
     "ho_ten",
@@ -33,6 +48,12 @@ CONTRACT_HEADER_ALIASES = {
     "ma_hop_dong",
     "so_hd",
     "ma_hd",
+    "so_cmnd_cccd",
+    "cmnd_cccd",
+    "so_cccd",
+    "so_cmnd",
+    "cccd",
+    "cmnd",
     "contract",
     "contract_number",
     "contract_no",
@@ -49,18 +70,35 @@ def normalize_header(header: str) -> str:
     return cleaned
 
 
-def _row_to_recipient(headers: list[str], values: list[str]) -> Recipient | None:
+def _format_cell_value(cell: Any) -> str:
+    """Convert Excel/CSV cell values cleanly, preserving dates as dd/mm/YYYY and stripping mailto:."""
+    if cell is None:
+        return ""
+    if isinstance(cell, (dt.datetime, dt.date)):
+        return cell.strftime("%d/%m/%Y")
+    text = str(cell).strip()
+    if text.lower().startswith("mailto:"):
+        return text[7:].strip()
+    return text
+
+
+def _row_to_recipient(raw_headers: list[str], values: list[str]) -> Recipient | None:
     email = ""
     full_name = ""
     contract_number = ""
     extras: list[tuple[str, str]] = []
+    columns: list[tuple[str, str]] = []
 
-    for key, raw_val in zip(headers, values):
+    for orig_header, raw_val in zip(raw_headers, values):
+        clean_header = orig_header.strip()
+        key = normalize_header(clean_header)
         val = (raw_val or "").strip()
         if not key:
             continue
+        columns.append((clean_header, val))
+
         if key in EMAIL_HEADER_ALIASES and not email:
-            email = val
+            email = val[7:].strip() if val.lower().startswith("mailto:") else val
         elif key in NAME_HEADER_ALIASES and not full_name:
             full_name = val
         elif key in CONTRACT_HEADER_ALIASES and not contract_number:
@@ -68,7 +106,7 @@ def _row_to_recipient(headers: list[str], values: list[str]) -> Recipient | None
         else:
             extras.append((key, val))
 
-    if not email and not full_name and not contract_number:
+    if not any(v for _, v in columns):
         return None
 
     return Recipient(
@@ -77,31 +115,41 @@ def _row_to_recipient(headers: list[str], values: list[str]) -> Recipient | None
         full_name=full_name,
         contract_number=contract_number,
         extra_fields=tuple(extras),
+        columns=tuple(columns),
     )
 
 
-def _rows_to_recipients(headers: list[str], data_rows: Sequence[list[str]]) -> list[Recipient]:
+def _rows_to_recipients(raw_headers: list[str], data_rows: Sequence[list[str]]) -> list[Recipient]:
     recipients: list[Recipient] = []
     for row in data_rows:
-        padded = row + [""] * max(0, len(headers) - len(row))
-        rec = _row_to_recipient(headers, padded)
+        padded = row + [""] * max(0, len(raw_headers) - len(row))
+        rec = _row_to_recipient(raw_headers, padded)
         if rec is not None:
             recipients.append(rec)
     return recipients
 
 
-def import_recipients_from_csv(path: Path) -> list[Recipient]:
-    """Import recipients from a UTF-8 / UTF-8-BOM CSV file."""
+def import_recipients_with_headers(path: Path) -> tuple[tuple[str, ...], list[Recipient]]:
+    """Import recipients and preserve original Excel/CSV column headers."""
+    suffix = path.suffix.lower()
+    if suffix == ".xlsx":
+        return _import_xlsx_with_headers(path)
+    if suffix == ".csv":
+        return _import_csv_with_headers(path)
+    raise ValueError(f"Định dạng file không hỗ trợ: {suffix} (chỉ hỗ trợ .xlsx và .csv)")
+
+
+def _import_csv_with_headers(path: Path) -> tuple[tuple[str, ...], list[Recipient]]:
     with path.open("r", encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.reader(fh))
     if not rows:
-        return []
-    headers = [normalize_header(col) for col in rows[0]]
-    return _rows_to_recipients(headers, rows[1:])
+        return (), []
+    raw_headers = [col.strip() for col in rows[0]]
+    clean_headers = tuple(h for h in raw_headers if h)
+    return clean_headers, _rows_to_recipients(raw_headers, rows[1:])
 
 
-def import_recipients_from_xlsx(path: Path) -> list[Recipient]:
-    """Import recipients from the active sheet of an Excel (.xlsx) workbook."""
+def _import_xlsx_with_headers(path: Path) -> tuple[tuple[str, ...], list[Recipient]]:
     wb = load_workbook(filename=path, read_only=True, data_only=True)
     try:
         ws = wb.active
@@ -110,32 +158,60 @@ def import_recipients_from_xlsx(path: Path) -> list[Recipient]:
         wb.close()
 
     if not raw_rows:
-        return []
-    headers = [normalize_header("" if col is None else str(col)) for col in raw_rows[0]]
-    data_rows = [["" if cell is None else str(cell) for cell in row] for row in raw_rows[1:]]
-    return _rows_to_recipients(headers, data_rows)
+        return (), []
+    raw_headers = [_format_cell_value(col) for col in raw_rows[0]]
+    clean_headers = tuple(h for h in raw_headers if h)
+    data_rows = [[_format_cell_value(cell) for cell in row] for row in raw_rows[1:]]
+    return clean_headers, _rows_to_recipients(raw_headers, data_rows)
+
+
+def import_recipients_from_csv(path: Path) -> list[Recipient]:
+    """Import recipients from a UTF-8 / UTF-8-BOM CSV file."""
+    _, recipients = _import_csv_with_headers(path)
+    return recipients
+
+
+def import_recipients_from_xlsx(path: Path) -> list[Recipient]:
+    """Import recipients from the active sheet of an Excel (.xlsx) workbook."""
+    _, recipients = _import_xlsx_with_headers(path)
+    return recipients
 
 
 def import_recipients(path: Path) -> list[Recipient]:
     """Import recipients from either .xlsx or .csv based on file extension."""
-    suffix = path.suffix.lower()
-    if suffix == ".xlsx":
-        return import_recipients_from_xlsx(path)
-    if suffix == ".csv":
-        return import_recipients_from_csv(path)
-    raise ValueError(f"Định dạng file không hỗ trợ: {suffix} (chỉ hỗ trợ .xlsx và .csv)")
+    _, recipients = import_recipients_with_headers(path)
+    return recipients
 
 
 def export_sample_xlsx(path: Path) -> None:
-    """Create a sample Excel template file ready for user data entry."""
+    """Create a sample Excel template matching the 5-column Welcome Vina structure."""
     wb = Workbook()
     try:
         ws = wb.active
-        ws.title = "DanhSachGuiMail"
-        ws.append(["Email", "Tên người nhận", "Số hợp đồng"])
-        ws.append(["khachhang1@example.com", "Nguyễn Văn An", "HD-2026-001"])
-        ws.append(["khachhang2@example.com", "Trần Thị Bình", "HD-2026-002"])
-        ws.append(["khachhang3@example.com", "Lê Minh Châu", "HD-2026-003"])
+        ws.title = "Trang tính1"
+        ws.append(list(DEFAULT_EXCEL_COLUMNS))
+        sample_rows = [
+            [
+                "Nguyễn Văn An",
+                "024194010339",
+                "21/06/1994",
+                "Công ty TNHH Sản xuất Minh Long Việt Nam",
+                "hr@example.com",
+            ],
+            [
+                "Trần Thị Bình",
+                "002099001739",
+                "15/05/1999",
+                "Công ty Cổ phần Thương mại Vĩnh Thịnh",
+                "contact@example.com",
+            ],
+        ]
+        for row in sample_rows:
+            ws.append(row)
+        # Format every cell as text '@' so leading zeros in CCCD stay intact in Excel
+        for row_cells in ws.iter_rows(min_row=1, max_row=len(sample_rows) + 1, min_col=1, max_col=5):
+            for cell in row_cells:
+                cell.number_format = "@"
         wb.save(path)
     finally:
         wb.close()
@@ -145,9 +221,25 @@ def export_sample_csv(path: Path) -> None:
     """Create a sample UTF-8-BOM CSV template file (opens cleanly in Windows Excel)."""
     with path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.writer(fh)
-        writer.writerow(["Email", "Tên người nhận", "Số hợp đồng"])
-        writer.writerow(["khachhang1@example.com", "Nguyễn Văn An", "HD-2026-001"])
-        writer.writerow(["khachhang2@example.com", "Trần Thị Bình", "HD-2026-002"])
+        writer.writerow(list(DEFAULT_EXCEL_COLUMNS))
+        writer.writerow(
+            [
+                "Nguyễn Văn An",
+                "024194010339",
+                "21/06/1994",
+                "Công ty TNHH Sản xuất Minh Long Việt Nam",
+                "hr@example.com",
+            ]
+        )
+        writer.writerow(
+            [
+                "Trần Thị Bình",
+                "002099001739",
+                "15/05/1999",
+                "Công ty Cổ phần Thương mại Vĩnh Thịnh",
+                "contact@example.com",
+            ]
+        )
 
 
 def _report_rows(results: Sequence[SendResult]) -> list[list[str]]:
@@ -157,7 +249,16 @@ def _report_rows(results: Sequence[SendResult]) -> list[list[str]]:
         "cancelled": "Đã hủy",
         "pending": "Chờ gửi",
     }
-    rows = [["Email người nhận", "Tên người nhận", "Số hợp đồng", "Tài khoản gửi", "Trạng thái", "Chi tiết lỗi"]]
+    rows = [
+        [
+            "Email nhận",
+            "Họ và tên",
+            "Số CMND/CCCD / HĐ",
+            "Tài khoản gửi",
+            "Trạng thái",
+            "Chi tiết lỗi",
+        ]
+    ]
     for res in results:
         rows.append(
             [
