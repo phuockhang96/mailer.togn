@@ -1,9 +1,9 @@
-; Inno Setup Script for Bulk Mailer Pro (Windows Installer)
+; Inno Setup Script for mailer.togn (Windows Installer)
 
-#define MyAppName "Bulk Mailer Pro"
-#define MyAppVersion "2.1.0"
-#define MyAppPublisher "Bulk Mailer"
-#define MyAppExeName "BulkMailer.exe"
+#define MyAppName "mailer.togn"
+#define MyAppVersion "3.0.0"
+#define MyAppPublisher "mailer.togn"
+#define MyAppExeName "mailer.togn.exe"
 
 [Setup]
 AppId={{8F3D9E2C-4C11-4E5A-9A77-2D6B8E5F1001}
@@ -15,7 +15,7 @@ DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
-OutputBaseFilename=BulkMailer_Setup
+OutputBaseFilename=mailer.togn_Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

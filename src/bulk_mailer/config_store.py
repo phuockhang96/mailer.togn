@@ -23,16 +23,32 @@ T = TypeVar("T")
 
 
 def default_app_dir() -> Path:
-    """Return platform-appropriate application data directory."""
+    """Return platform-appropriate application data directory for mailer.togn."""
     appdata = os.environ.get("APPDATA")
     if appdata:
-        return Path(appdata) / "WindowsBulkMailer"
-    return Path.home() / ".windows_bulk_mailer"
+        return Path(appdata) / "mailer.togn"
+    return Path.home() / ".mailer_togn"
+
+
+def _legacy_config_path() -> Path:
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        return Path(appdata) / "WindowsBulkMailer" / "config.json"
+    return Path.home() / ".windows_bulk_mailer" / "config.json"
 
 
 def default_config_path() -> Path:
-    """Return platform-appropriate config file path."""
-    return default_app_dir() / "config.json"
+    """Return platform-appropriate config file path (migrating legacy config if present)."""
+    primary = default_app_dir() / "config.json"
+    if not primary.exists():
+        legacy = _legacy_config_path()
+        if legacy.exists():
+            try:
+                primary.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(legacy, primary)
+            except OSError:
+                return legacy
+    return primary
 
 
 def _filter_dataclass_kwargs(cls: type[T], raw_obj: Any) -> dict[str, Any]:

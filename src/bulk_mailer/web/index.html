@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mailer.togn</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Floating Liquid Glass Sidebar -->
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">mailer.togn</div>
+          <div class="brand-sub" id="brandVersion">v3.0.0 • Pro Studio</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-tab="accounts">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+          </svg>
+          <span>1. Tài khoản gửi</span>
+          <span class="nav-badge" id="navAccBadge">0</span>
+        </button>
+
+        <button class="nav-btn" data-tab="recipients">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h2"/><path d="M8 17h2"/><path d="M14 13h2"/><path d="M14 17h2"/>
+          </svg>
+          <span>2. Dữ liệu Excel</span>
+          <span class="nav-badge" id="navRecBadge">0</span>
+        </button>
+
+        <button class="nav-btn" data-tab="composer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+          <span>3. Soạn mẫu & Preview</span>
+        </button>
+
+        <button class="nav-btn" data-tab="send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/>
+          </svg>
+          <span>4. Gửi & Bounce</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="glass-subcard sidebar-stats">
+          <div>
+            <div class="mini-stat-label">Mail đang bật</div>
+            <div class="mini-stat-value" id="sideEnabledAcc">0</div>
+          </div>
+          <div>
+            <div class="mini-stat-label">Người nhận</div>
+            <div class="mini-stat-value" id="sideRecCount">0</div>
+          </div>
+        </div>
+
+        <div class="theme-switch" role="group" aria-label="Chế độ hiển thị">
+          <button class="theme-btn active" data-theme-set="light">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+            </svg>
+            Sáng
+          </button>
+          <button class="theme-btn" data-theme-set="dark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            Tối
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- TAB 1: ACCOUNTS -->
+      <section class="view-section active" id="tab-accounts">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Tài khoản gửi email (SMTP)</h1>
+            <p class="page-desc">Đăng nhập nhiều tài khoản Gmail, Outlook hoặc mail công ty — mật khẩu lưu an toàn trong Windows Credential Manager.</p>
+          </div>
+        </header>
+
+        <div class="kpi-strip">
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon teal" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div><div class="kpi-label">Tổng tài khoản</div><div class="kpi-value" id="kpiTotalAcc">0</div></div>
+          </div>
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon green" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div><div class="kpi-label">Đang bật gửi</div><div class="kpi-value" id="kpiEnabledAcc">0</div></div>
+          </div>
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon amber" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div><div class="kpi-label">Sức chứa / đợt</div><div class="kpi-value" id="kpiCapacity">0</div></div>
+          </div>
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon teal" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <div><div class="kpi-label">Bảo mật mật khẩu</div><div class="kpi-value" style="font-size:14px">OS Vault</div></div>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="glass-panel panel-scroll">
+            <h2 class="section-heading">
+              <span id="accFormTitle">Thêm tài khoản mới</span>
+              <button class="btn btn-secondary btn-sm" id="btnResetAccForm" type="button">Làm mới</button>
+            </h2>
+
+            <div class="form-grid">
+              <div class="field full">
+                <label for="accPreset">Nhà cung cấp (cấu hình nhanh)</label>
+                <select class="select" id="accPreset"></select>
+                <span class="helper-text" id="accPresetNote"></span>
+              </div>
+
+              <div class="field full">
+                <label for="accEmail">Địa chỉ Email gửi *</label>
+                <input class="input" id="accEmail" type="email" placeholder="vd: phonggiaiphap@gmail.com">
+              </div>
+
+              <div class="field full">
+                <label for="accDisplayName">Tên hiển thị người gửi</label>
+                <input class="input" id="accDisplayName" type="text" placeholder="vd: WELCOME VINA DTC">
+              </div>
+
+              <div class="field full">
+                <label for="accPassword">App Password (Mật khẩu ứng dụng) *</label>
+                <div class="input-group">
+                  <input class="input mono" id="accPassword" type="password" placeholder="16 ký tự từ Google/Microsoft Account">
+                  <button class="icon-btn" id="btnTogglePw" type="button" aria-label="Hiện hoặc ẩn mật khẩu">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="accHost">Máy chủ SMTP *</label>
+                <input class="input mono" id="accHost" type="text" placeholder="smtp.gmail.com">
+              </div>
+
+              <div class="field">
+                <label for="accPort">Cổng (Port) *</label>
+                <input class="input mono" id="accPort" type="number" value="465">
+              </div>
+
+              <div class="field">
+                <label>Bảo mật kết nối</label>
+                <div class="segmented" id="accSecuritySeg">
+                  <button class="seg-btn active" type="button" data-val="SSL">SSL</button>
+                  <button class="seg-btn" type="button" data-val="STARTTLS">STARTTLS</button>
+                  <button class="seg-btn" type="button" data-val="NONE">NONE</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="accMaxRun">Giới hạn mail / đợt</label>
+                <input class="input mono" id="accMaxRun" type="number" value="100" min="1">
+              </div>
+
+              <div class="field full">
+                <label for="accUsername">Username đăng nhập (để trống = dùng Email)</label>
+                <input class="input" id="accUsername" type="text" placeholder="Tùy chọn cho mail công ty">
+              </div>
+
+              <div class="field full">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="accEnabled" checked>
+                  <span>Bật tài khoản này trong vòng xoay gửi hàng loạt</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="status-banner" id="accTestBanner"></div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnSaveAcc" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Lưu tài khoản
+              </button>
+              <button class="btn btn-secondary" id="btnTestAcc" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                Test kết nối SMTP
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-panel panel-fixed">
+            <h2 class="section-heading">
+              <span>Danh sách tài khoản đã lưu</span>
+              <span class="badge neutral" id="accListCountBadge">0 tài khoản</span>
+            </h2>
+            <div class="account-list" id="accountList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: RECIPIENTS / EXCEL -->
+      <section class="view-section" id="tab-recipients">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Dữ liệu Excel & Danh sách nhận</h1>
+            <p class="page-desc">Nạp file Excel (.xlsx, .xls, .csv) — app tự đọc mọi cột, giữ đủ số 0 đầu CCCD và tự khớp biến với nội dung thư.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btnImportExcel" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              Nạp file Excel / CSV
+            </button>
+            <button class="btn btn-secondary" id="btnExportSample" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              Tải Excel mẫu
+            </button>
+            <button class="btn btn-secondary" id="btnAddRecModal" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+              Thêm tay
+            </button>
+          </div>
+        </header>
+
+        <div class="glass-panel toolbar">
+          <div class="search-box">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="input" id="recSearchInput" type="search" placeholder="Tìm theo tên, CCCD, công ty, email...">
+          </div>
+
+          <div class="segmented" id="recFilterSeg">
+            <button class="seg-btn active" type="button" data-filter="all">Tất cả (<span id="fltAll">0</span>)</button>
+            <button class="seg-btn" type="button" data-filter="valid">Sẵn sàng (<span id="fltValid">0</span>)</button>
+            <button class="seg-btn" type="button" data-filter="invalid">Cần kiểm tra (<span id="fltInvalid">0</span>)</button>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-danger btn-sm" id="btnDeleteSelectedRecs" type="button" disabled>Xóa dòng chọn</button>
+            <button class="btn btn-secondary btn-sm" id="btnClearRecs" type="button">Xóa tất cả</button>
+          </div>
+        </div>
+
+        <div class="glass-panel panel-fixed" style="flex:1">
+          <div class="table-wrap">
+            <table>
+              <thead id="recTableHead"></thead>
+              <tbody id="recTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: COMPOSER & LIVE PREVIEW -->
+      <section class="view-section" id="tab-composer">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Soạn mẫu email & Xem trước trực tiếp</h1>
+            <p class="page-desc">Bấm vào từng thẻ cột Excel để chèn [Tên cột] — xem trước ngay nội dung thực tế cho từng người nhận.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary" id="btnLoadWelcomeVina" type="button">Nạp mẫu Welcome Vina</button>
+            <button class="btn btn-secondary" id="btnLoadHtmlSample" type="button">Nạp mẫu HTML</button>
+            <button class="btn btn-primary" id="btnSaveTemplate" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+              Lưu mẫu
+            </button>
+          </div>
+        </header>
+
+        <div class="composer-grid">
+          <div class="glass-panel panel-scroll">
+            <div class="field">
+              <label for="tplSubject">Tiêu đề email (Subject)</label>
+              <input class="input" id="tplSubject" type="text" placeholder="vd: Đề nghị phối hợp xác minh nhân sự - [Họ và tên]">
+            </div>
+
+            <div class="glass-subcard" style="padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="helper-text" style="font-weight:600; color:var(--color-text-secondary)">Chèn cột Excel vào nội dung (giữ Shift để chèn vào Tiêu đề):</span>
+              </div>
+              <div class="chips-wrap" id="excelColumnChips"></div>
+              <div class="helper-text" id="matchedTokensText"></div>
+            </div>
+
+            <div class="field" style="flex:1">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label for="tplBody">Nội dung email</label>
+                <div class="segmented" id="tplFormatSeg">
+                  <button class="seg-btn active" type="button" data-fmt="plain">Plain Text</button>
+                  <button class="seg-btn" type="button" data-fmt="html">HTML</button>
+                </div>
+              </div>
+              <textarea class="textarea" id="tplBody" style="flex:1; min-height:280px;"></textarea>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="tplAllowEmpty">
+              <span>Cho phép để trống nếu ô Excel bị thiếu (tắt để tự chặn gửi nhầm email thiếu thông tin)</span>
+            </label>
+          </div>
+
+          <div class="glass-panel panel-fixed">
+            <div class="section-heading">
+              <span>Xem trước trực tiếp</span>
+              <div class="btn-row">
+                <button class="icon-btn" id="btnPrevPreview" type="button" aria-label="Người nhận trước">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <span class="badge info" id="previewCounter">Dữ liệu mẫu</span>
+                <button class="icon-btn" id="btnNextPreview" type="button" aria-label="Người nhận tiếp theo">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="status-banner danger" id="previewErrorBanner"></div>
+
+            <div class="preview-frame">
+              <div class="preview-header">
+                <div class="preview-row"><span class="preview-key">Từ:</span><span class="preview-val mono" id="pvFrom">—</span></div>
+                <div class="preview-row"><span class="preview-key">Đến:</span><span class="preview-val mono" id="pvTo">—</span></div>
+                <div class="preview-row"><span class="preview-key">Tiêu đề:</span><strong class="preview-val" id="pvSubject">—</strong></div>
+              </div>
+              <pre class="preview-body-plain" id="pvPlain"></pre>
+              <iframe class="preview-iframe" id="pvHtmlFrame" sandbox="allow-same-origin" style="display:none" title="Xem trước HTML email"></iframe>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SEND & BOUNCE -->
+      <section class="view-section" id="tab-send">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Gửi hàng loạt & Kiểm tra mail trả lại (Bounce)</h1>
+            <p class="page-desc">Tự động xoay vòng nhiều tài khoản chống spam và quét Hộp thư đến (IMAP) phát hiện lỗi 550 địa chỉ không tồn tại.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-cta" id="btnStartSend" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></svg>
+              Bắt đầu gửi hàng loạt
+            </button>
+            <button class="btn btn-warning" id="btnPauseSend" type="button" disabled>Tạm dừng</button>
+            <button class="btn btn-danger" id="btnCancelSend" type="button" disabled>Hủy</button>
+          </div>
+        </header>
+
+        <div class="glass-panel" style="padding:14px 18px; display:flex; flex-direction:column; gap:12px; flex-shrink:0;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:18px;">
+            <label class="checkbox-row">
+              <input type="radio" name="sendMode" value="round_robin" checked>
+              <span>Xoay vòng tất cả tài khoản đang bật</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="radio" name="sendMode" value="single">
+              <span>Chỉ dùng 1 tài khoản:</span>
+            </label>
+            <select class="select" id="sendSingleAcc" style="width:240px" disabled></select>
+
+            <div style="display:flex; align-items:center; gap:8px; margin-left:auto;">
+              <span class="helper-text" style="font-weight:600">Delay (giây):</span>
+              <input class="input mono" id="sendDelayMin" type="number" step="0.5" min="0" value="2" style="width:74px" aria-label="Delay tối thiểu">
+              <span class="helper-text">đến</span>
+              <input class="input mono" id="sendDelayMax" type="number" step="0.5" min="0" value="5" style="width:74px" aria-label="Delay tối đa">
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+            <label class="checkbox-row">
+              <input type="checkbox" id="sendAutoBounce" checked>
+              <span>Tự động quét Hộp thư đến (IMAP) phát hiện mail trả lại (Bounce 550) sau khi gửi xong 15 giây</span>
+            </label>
+
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" id="btnCheckBounce" type="button" disabled>Kiểm tra Bounce (IMAP)</button>
+              <button class="btn btn-secondary btn-sm" id="btnRetryFailed" type="button" disabled>Gửi lại mail lỗi</button>
+              <button class="btn btn-secondary btn-sm" id="btnExportReport" type="button" disabled>Xuất báo cáo Excel/CSV</button>
+            </div>
+          </div>
+
+          <div class="progress-track"><div class="progress-fill" id="sendProgressFill"></div></div>
+          <div class="helper-text" id="sendStatusText">Sẵn sàng gửi.</div>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon teal" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg></div>
+            <div><div class="kpi-label">Đã xử lý</div><div class="kpi-value" id="statProcessed">0 / 0</div></div>
+          </div>
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon green" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div><div class="kpi-label">Gửi thành công</div><div class="kpi-value" id="statSent">0</div></div>
+          </div>
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon amber" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></div>
+            <div><div class="kpi-label">Bị trả lại (Bounce)</div><div class="kpi-value" id="statBounced">0</div></div>
+          </div>
+          <div class="glass-panel kpi-card">
+            <div class="kpi-icon red" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" x2="9" y1="9" y2="15"/><line x1="9" x2="15" y1="9" y2="15"/></svg></div>
+            <div><div class="kpi-label">Lỗi SMTP / Hủy</div><div class="kpi-value" id="statFailed">0</div></div>
+          </div>
+        </div>
+
+        <div class="glass-panel panel-fixed" style="flex:1">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:46px">#</th>
+                  <th>Email nhận</th>
+                  <th>Họ và tên</th>
+                  <th>Số CMND/CCCD</th>
+                  <th>Tài khoản gửi</th>
+                  <th>Trạng thái</th>
+                  <th>Chi tiết / Lý do lỗi</th>
+                </tr>
+              </thead>
+              <tbody id="sendLogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Recipient Add / Edit Modal -->
+  <div class="modal-backdrop" id="recModal" role="dialog" aria-modal="true" aria-labelledby="recModalTitle">
+    <div class="glass-panel modal-card">
+      <h2 class="section-heading">
+        <span id="recModalTitle">Thêm người nhận mới</span>
+        <button class="icon-btn" id="btnCloseRecModal" type="button" aria-label="Đóng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
+        </button>
+      </h2>
+      <div class="form-grid" id="recModalFields"></div>
+      <div class="status-banner danger" id="recModalError"></div>
+      <div class="btn-row" style="justify-content:flex-end">
+        <button class="btn btn-secondary" id="btnCancelRecModal" type="button">Hủy</button>
+        <button class="btn btn-primary" id="btnSaveRecModal" type="button">Lưu người nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="glass-panel modal-card" style="max-width:430px">
+      <h2 class="section-heading" id="confirmTitle">Xác nhận</h2>
+      <p id="confirmMessage" style="margin:0; color:var(--color-text-secondary); white-space:pre-line"></p>
+      <div class="btn-row" style="justify-content:flex-end">
+        <button class="btn btn-secondary" id="btnConfirmNo" type="button">Hủy</button>
+        <button class="btn btn-cta" id="btnConfirmYes" type="button">Đồng ý</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

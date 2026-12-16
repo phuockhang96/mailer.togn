@@ -1,3 +1,4 @@
-"""Windows Bulk Mailer core package."""
+"""mailer.togn core package."""
 
-__version__ = "2.1.0"
+__version__ = "3.0.0"
+APP_NAME = "mailer.togn"

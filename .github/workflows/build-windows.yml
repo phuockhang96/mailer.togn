@@ -21,13 +21,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Run test suite (including Windows UI mainloop smoke test)
+      - name: Run test suite
         run: pytest --cov=bulk_mailer --cov-fail-under=80
 
-      - name: Build portable BulkMailer.exe
+      - name: Build portable mailer.togn.exe
         run: pyinstaller --clean --noconfirm bulk_mailer.spec
 
-      - name: Build Windows installer BulkMailer_Setup.exe
+      - name: Build Windows installer mailer.togn_Setup.exe
         shell: pwsh
         run: |
           $iscc = Get-Command iscc -ErrorAction SilentlyContinue
@@ -44,10 +44,10 @@ jobs:
           }
           & $isccPath installer\bulk_mailer.iss
 
-      - name: Upload Windows EXE & Installer artifacts
+      - name: Upload mailer.togn Windows EXE & Installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BulkMailer-Windows-Release
+          name: mailer.togn-Windows-Release
           path: |
-            dist/BulkMailer.exe
-            dist/BulkMailer_Setup.exe
+            dist/mailer.togn.exe
+            dist/mailer.togn_Setup.exe

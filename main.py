@@ -1,4 +1,4 @@
-"""Entry point for Windows Bulk Mailer desktop application."""
+"""Entry point for mailer.togn desktop application."""
 
 from __future__ import annotations
 
@@ -40,9 +40,9 @@ def _configure_logging() -> None:
 def main() -> None:
     _bootstrap_path()
     _configure_logging()
-    from bulk_mailer.ui.app import run_app
+    from bulk_mailer.web_app import run_web_app
 
-    run_app()
+    run_web_app()
 
 
 if __name__ == "__main__":

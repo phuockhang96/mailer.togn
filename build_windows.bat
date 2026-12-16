@@ -1,7 +1,7 @@
 @echo off
 setlocal
 echo ============================================
-echo   Bulk Mailer - Windows EXE Builder
+echo   mailer.togn - Windows EXE Builder
 echo ============================================
 
 where python >nul 2>nul
@@ -33,7 +33,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [4/4] Dang dong goi file dist\BulkMailer.exe ...
+echo [4/4] Dang dong goi file dist\mailer.togn.exe ...
 .venv-win\Scripts\pyinstaller.exe --clean --noconfirm bulk_mailer.spec
 if errorlevel 1 (
     echo [LOI] Dong goi PyInstaller that bai.
@@ -44,6 +44,6 @@ if errorlevel 1 (
 echo.
 echo ============================================
 echo   THANH CONG! File EXE nam tai:
-echo   dist\BulkMailer.exe
+echo   dist\mailer.togn.exe
 echo ============================================
 pause

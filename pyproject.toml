@@ -3,14 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "windows-bulk-mailer"
-version = "1.0.0"
-description = "Windows desktop bulk email sender with multi-account SMTP rotation and contract/recipient personalization"
+name = "mailer-togn"
+version = "3.0.0"
+description = "mailer.togn — Windows desktop bulk email sender with multi-account SMTP rotation, dynamic Excel mapping, and IMAP bounce detection"
 requires-python = ">=3.10"
 dependencies = [
+    "pywebview>=5.3.2",
     "customtkinter>=5.2.2",
     "openpyxl>=3.1.5",
+    "xlrd>=2.0.1",
     "keyring>=25.5.0",
+    "certifi>=2024.8.30",
 ]
 
 [tool.pytest.ini_options]
@@ -20,4 +23,4 @@ addopts = "-v"
 
 [tool.coverage.run]
 source = ["src/bulk_mailer"]
-omit = ["src/bulk_mailer/ui/*"]
+omit = ["src/bulk_mailer/ui/*", "src/bulk_mailer/web_app.py"]
