@@ -1,6 +1,7 @@
 """Regression smoke test ensuring BulkMailerApp does not shadow Tk/CTk methods."""
 
 from pathlib import Path
+from tkinter import TclError
 
 from bulk_mailer.config_store import ConfigStore
 from bulk_mailer.credential_store import InMemoryCredentialStore
@@ -22,5 +23,8 @@ def test_app_preserves_tk_state_method_and_runs_mainloop_cleanly(tmp_path: Path)
         app.after(50, app._on_close)
         app.mainloop()
     finally:
-        if app.winfo_exists():
-            app.destroy()
+        try:
+            if app.winfo_exists():
+                app.destroy()
+        except TclError:
+            pass
