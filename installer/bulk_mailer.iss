@@ -1,7 +1,7 @@
 ; Inno Setup Script for Bulk Mailer Pro (Windows Installer)
 
 #define MyAppName "Bulk Mailer Pro"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.0.1"
 #define MyAppPublisher "Bulk Mailer"
 #define MyAppExeName "BulkMailer.exe"
 

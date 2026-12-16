@@ -15,6 +15,7 @@ a = Analysis(
     hiddenimports=[
         *keyring_hidden,
         "openpyxl",
+        "xlrd",
         "win32timezone",
     ],
     hookspath=[],

@@ -315,8 +315,12 @@ class RecipientsView(ctk.CTkFrame):
 
     def _import_file(self) -> None:
         file_path = filedialog.askopenfilename(
-            title="Chọn file Excel (.xlsx) hoặc CSV (.csv)",
-            filetypes=[("Excel & CSV", "*.xlsx *.csv"), ("Excel", "*.xlsx"), ("CSV", "*.csv")],
+            title="Chọn file Excel (.xlsx, .xls) hoặc CSV (.csv)",
+            filetypes=[
+                ("Excel & CSV", "*.xlsx *.xls *.xlsm *.csv"),
+                ("Excel", "*.xlsx *.xls *.xlsm"),
+                ("CSV", "*.csv"),
+            ],
         )
         if not file_path:
             return

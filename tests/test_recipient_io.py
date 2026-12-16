@@ -90,7 +90,48 @@ class TestRecipientIO:
         assert len(import_recipients(xlsx_file)) == 2
 
         with pytest.raises(ValueError, match="không hỗ trợ"):
-            import_recipients(tmp_path / "bad.txt")
+            import_recipients(tmp_path / "bad.pdf")
+
+    def test_imports_html_table_xml_and_csv_even_when_named_xlsx(self, tmp_path: Path) -> None:
+        html_as_xlsx = tmp_path / "web_export.xlsx"
+        html_as_xlsx.write_text(
+            "<html><body><table>"
+            "<tr><th>Họ và tên</th><th>Số CMND/CCCD</th><th>Ngày tháng năm sinh</th><th>Tên công ty</th><th>Email cty</th></tr>"
+            "<tr><td>Dương Thị Yến</td><td>024194010339</td><td>21/06/1994</td><td>Công ty TNHH Heng Li</td><td>dchi87877@gmail.com</td></tr>"
+            "</table></body></html>",
+            encoding="utf-8",
+        )
+        headers, recs = import_recipients_with_headers(html_as_xlsx)
+        assert headers[0] == "Họ và tên"
+        assert len(recs) == 1
+        assert recs[0].email == "dchi87877@gmail.com"
+        assert recs[0].contract_number == "024194010339"
+
+        xml_as_xlsx = tmp_path / "spreadsheetml.xlsx"
+        xml_as_xlsx.write_text(
+            '<?xml version="1.0"?><Workbook><Worksheet><Table>'
+            "<Row><Cell><Data>Họ và tên</Data></Cell><Cell><Data>Email cty</Data></Cell></Row>"
+            "<Row><Cell><Data>Nguyễn Văn Hoành</Data></Cell><Cell><Data>cbhabc24@gmail.com</Data></Cell></Row>"
+            "</Table></Worksheet></Workbook>",
+            encoding="utf-8",
+        )
+        _, xml_recs = import_recipients_with_headers(xml_as_xlsx)
+        assert len(xml_recs) == 1
+        assert xml_recs[0].full_name == "Nguyễn Văn Hoành"
+
+        csv_as_xlsx = tmp_path / "renamed_csv.xlsx"
+        csv_as_xlsx.write_text(
+            "Họ và tên;Số CMND/CCCD;Email cty\nHồ Thị Tiển;084189001591;lelam07070707@gmail.com\n",
+            encoding="utf-8-sig",
+        )
+        _, csv_recs = import_recipients_with_headers(csv_as_xlsx)
+        assert len(csv_recs) == 1
+        assert csv_recs[0].email == "lelam07070707@gmail.com"
+
+        lock_file = tmp_path / "~$danhsach.xlsx"
+        lock_file.write_bytes(b"lock")
+        with pytest.raises(ValueError, match="file tạm"):
+            import_recipients_with_headers(lock_file)
 
     def test_imports_welcome_vina_excel_structure_with_dates_and_mailto(self, tmp_path: Path) -> None:
         xlsx_file = tmp_path / "welcome_vina.xlsx"
