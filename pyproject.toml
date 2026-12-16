@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "windows-bulk-mailer"
+version = "1.0.0"
+description = "Windows desktop bulk email sender with multi-account SMTP rotation and contract/recipient personalization"
+requires-python = ">=3.10"
+dependencies = [
+    "customtkinter>=5.2.2",
+    "openpyxl>=3.1.5",
+    "keyring>=25.5.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-v"
+
+[tool.coverage.run]
+source = ["src/bulk_mailer"]
+omit = ["src/bulk_mailer/ui/*"]

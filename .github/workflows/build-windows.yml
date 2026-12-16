@@ -1,0 +1,53 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run test suite
+        run: pytest --cov=bulk_mailer --cov-fail-under=80
+
+      - name: Build portable BulkMailer.exe
+        run: pyinstaller --clean --noconfirm bulk_mailer.spec
+
+      - name: Build Windows installer BulkMailer_Setup.exe
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $isccPath = $defaultIscc
+            } else {
+              choco install innosetup -y --no-progress
+              $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            }
+          } else {
+            $isccPath = $iscc.Source
+          }
+          & $isccPath installer\bulk_mailer.iss
+
+      - name: Upload Windows EXE & Installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BulkMailer-Windows-Release
+          path: |
+            dist/BulkMailer.exe
+            dist/BulkMailer_Setup.exe
