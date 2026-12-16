@@ -385,7 +385,7 @@ class AccountsView(ctk.CTkFrame):
         for child in self._list_frame.winfo_children():
             child.destroy()
 
-        accounts = self._app.state.accounts
+        accounts = self._app.app_state.accounts
         enabled = [a for a in accounts if a.enabled]
         capacity = sum(a.max_per_run for a in enabled)
         self._summary_label.configure(

@@ -57,7 +57,7 @@ class BulkMailerApp(ctk.CTk):
         self.credential_store = credential_store or KeyringCredentialStore()
         self.mailer_service = BulkMailerService(self.credential_store)
 
-        self.state: AppState = self.config_store.load()
+        self.app_state: AppState = self.config_store.load()
         self.recipients: list[Recipient] = []
 
         self.grid_columnconfigure(1, weight=1)
@@ -147,16 +147,16 @@ class BulkMailerApp(ctk.CTk):
             view.refresh()
 
     def upsert_account(self, account: MailAccount) -> None:
-        existing = list(self.state.accounts)
+        existing = list(self.app_state.accounts)
         updated = [account if a.id == account.id else a for a in existing]
         if all(a.id != account.id for a in existing):
             updated.append(account)
-        self.state = replace(self.state, accounts=tuple(updated))
+        self.app_state = replace(self.app_state, accounts=tuple(updated))
         self.persist_state()
 
     def delete_account(self, account_id: str) -> None:
-        remaining = tuple(a for a in self.state.accounts if a.id != account_id)
-        self.state = replace(self.state, accounts=remaining)
+        remaining = tuple(a for a in self.app_state.accounts if a.id != account_id)
+        self.app_state = replace(self.app_state, accounts=remaining)
         self.persist_state()
         self.credential_store.delete_password(account_id)
 
@@ -170,8 +170,8 @@ class BulkMailerApp(ctk.CTk):
         *,
         persist: bool = True,
     ) -> None:
-        self.state = replace(
-            self.state,
+        self.app_state = replace(
+            self.app_state,
             template=template,
             placeholder_config=placeholder_config,
         )
@@ -179,13 +179,13 @@ class BulkMailerApp(ctk.CTk):
             self.persist_state()
 
     def update_send_config(self, send_config: SendConfig, *, persist: bool = True) -> None:
-        self.state = replace(self.state, send_config=send_config)
+        self.app_state = replace(self.app_state, send_config=send_config)
         if persist:
             self.persist_state()
 
     def persist_state(self) -> None:
         try:
-            self.config_store.save(self.state)
+            self.config_store.save(self.app_state)
         except OSError:
             logger.exception("Failed to save application config to %s", self.config_store.path)
 

@@ -232,7 +232,7 @@ class SendView(ctk.CTkFrame):
         y_scroll.grid(row=0, column=1, sticky="ns", padx=(0, 10), pady=10)
 
     def _load_config(self) -> None:
-        cfg = self._app.state.send_config
+        cfg = self._app.app_state.send_config
         self._mode_var.set(cfg.mode)
         set_entry_text(self._delay_min_entry, str(cfg.delay_min_seconds))
         set_entry_text(self._delay_max_entry, str(cfg.delay_max_seconds))
@@ -256,7 +256,7 @@ class SendView(ctk.CTkFrame):
                 return None, "Vui lòng chọn 1 tài khoản đang bật để gửi."
 
         cfg = replace(
-            self._app.state.send_config,
+            self._app.app_state.send_config,
             mode=mode,
             selected_account_id=selected_id,
             delay_min_seconds=d_min,
@@ -300,7 +300,7 @@ class SendView(ctk.CTkFrame):
         if self._is_sending:
             return
 
-        enabled_accounts = [a for a in self._app.state.accounts if a.enabled]
+        enabled_accounts = [a for a in self._app.app_state.accounts if a.enabled]
         if not enabled_accounts:
             messagebox.showerror("Chưa có tài khoản gửi", "Hãy thêm và bật ít nhất 1 tài khoản email ở Bước 1.")
             return
@@ -331,7 +331,7 @@ class SendView(ctk.CTkFrame):
             return
 
         self._prepare_run_ui(len(targets))
-        state_snapshot = self._app.state
+        state_snapshot = self._app.app_state
 
         def worker() -> None:
             try:
@@ -500,7 +500,7 @@ class SendView(ctk.CTkFrame):
         return labels, mapping
 
     def refresh(self) -> None:
-        enabled = [a for a in self._app.state.accounts if a.enabled]
+        enabled = [a for a in self._app.app_state.accounts if a.enabled]
         capacity = sum(a.max_per_run for a in enabled)
         self._overview_label.configure(
             text=(
@@ -513,7 +513,7 @@ class SendView(ctk.CTkFrame):
         display_values = labels or ["(Chưa có tài khoản)"]
         self._single_acc_menu.configure(values=display_values)
 
-        saved_id = self._app.state.send_config.selected_account_id
+        saved_id = self._app.app_state.send_config.selected_account_id
         matched_label = next((lbl for lbl, aid in mapping.items() if aid == saved_id), None)
         if matched_label:
             self._single_acc_var.set(matched_label)

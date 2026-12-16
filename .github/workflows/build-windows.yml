@@ -21,7 +21,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Run test suite
+      - name: Run test suite (including Windows UI mainloop smoke test)
         run: pytest --cov=bulk_mailer --cov-fail-under=80
 
       - name: Build portable BulkMailer.exe

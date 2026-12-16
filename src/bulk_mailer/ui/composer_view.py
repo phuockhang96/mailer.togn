@@ -230,8 +230,8 @@ class ComposerView(ctk.CTkFrame):
         self._browser_preview_btn.grid(row=4, column=0, sticky="ew", padx=14, pady=(0, 12))
 
     def _load_from_state(self) -> None:
-        tpl = self._app.state.template
-        cfg = self._app.state.placeholder_config
+        tpl = self._app.app_state.template
+        cfg = self._app.app_state.placeholder_config
         set_entry_text(self._subject_entry, tpl.subject)
         self._body_text.delete("1.0", "end")
         self._body_text.insert("1.0", tpl.body)
@@ -328,7 +328,7 @@ class ComposerView(ctk.CTkFrame):
         recipient, pos_text = self._current_preview_recipient()
         self._preview_pos_label.configure(text=pos_text)
 
-        enabled_accounts = [a for a in self._app.state.accounts if a.enabled]
+        enabled_accounts = [a for a in self._app.app_state.accounts if a.enabled]
         if enabled_accounts:
             sender_preview = enabled_accounts[self._preview_index % len(enabled_accounts)].email
         else:
