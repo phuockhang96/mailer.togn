@@ -7,7 +7,7 @@ from typing import Literal
 
 SecurityMode = Literal["STARTTLS", "SSL", "NONE"]
 SendMode = Literal["round_robin", "single"]
-SendStatus = Literal["pending", "sent", "failed", "cancelled"]
+SendStatus = Literal["pending", "sent", "bounced", "failed", "cancelled"]
 
 DEFAULT_EXCEL_COLUMNS: tuple[str, ...] = (
     "Họ và tên",

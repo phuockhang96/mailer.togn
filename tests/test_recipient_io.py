@@ -140,10 +140,17 @@ class TestRecipientIO:
         ws.append(["Họ và tên", "Số CMND/CCCD", "Ngày tháng năm sinh", "Tên công ty", "Email cty"])
         ws.append([
             "Dương Thị Yến",
-            "024194010339",
+            24194010339,
             dt.date(1994, 6, 21),
             "Công ty TNHH Heng Li New Materials Việt Nam",
             "mailto:dchi87877@gmail.com",
+        ])
+        ws.append([
+            "Nguyễn Văn Hoành",
+            2099001739,
+            dt.date(1999, 5, 15),
+            "Công ty TNHH Seojin Việt Nam",
+            "cbhabc24@gmail.com",
         ])
         wb.save(xlsx_file)
         wb.close()
@@ -151,11 +158,13 @@ class TestRecipientIO:
         headers, recipients = import_recipients_with_headers(xlsx_file)
 
         assert headers == ("Họ và tên", "Số CMND/CCCD", "Ngày tháng năm sinh", "Tên công ty", "Email cty")
-        assert len(recipients) == 1
+        assert len(recipients) == 2
         rec = recipients[0]
         assert rec.email == "dchi87877@gmail.com"
         assert rec.full_name == "Dương Thị Yến"
         assert rec.contract_number == "024194010339"
+        assert recipients[1].contract_number == "002099001739"
         col_map = rec.column_dict()
+        assert col_map["Số CMND/CCCD"] == "024194010339"
         assert col_map["Ngày tháng năm sinh"] == "21/06/1994"
         assert col_map["Tên công ty"] == "Công ty TNHH Heng Li New Materials Việt Nam"

@@ -1,7 +1,8 @@
-"""Tab 4: Bulk sending control, multi-account rotation, live progress, and report export (Liquid Glass)."""
+"""Tab 4: Bulk sending control, rotation, IMAP bounce detection, and report export (Liquid Glass)."""
 
 from __future__ import annotations
 
+import datetime as dt
 import queue
 import threading
 from dataclasses import replace
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
+from bulk_mailer.bounce_checker import BounceNotice
 from bulk_mailer.models import MailAccount, Recipient, SendConfig, SendMode, SendResult, SendSummary
 from bulk_mailer.recipient_io import export_report_csv, export_report_xlsx
 from bulk_mailer.ui.theme import (
@@ -41,24 +43,31 @@ from bulk_mailer.validators import validate_send_config
 if TYPE_CHECKING:
     from bulk_mailer.ui.app import BulkMailerApp
 
+AUTO_BOUNCE_DELAY_MS = 15_000
+
 
 def _parse_send_mode(value: str) -> SendMode:
     return "single" if value == "single" else "round_robin"
 
 
 class SendView(ctk.CTkFrame):
-    """Run, monitor, pause/cancel, retry, and export bulk email campaigns."""
+    """Run, monitor, pause/cancel, detect IMAP bounces, retry, and export campaigns."""
 
     def __init__(self, master: ctk.CTkFrame, app: BulkMailerApp) -> None:
         super().__init__(master, fg_color="transparent")
         self._app = app
         self._is_sending = False
+        self._is_checking_bounces = False
         self._closing = False
         self._poll_job: str | None = None
+        self._auto_bounce_job: str | None = None
         self._pause_event = threading.Event()
         self._cancel_event = threading.Event()
         self._event_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._results: list[SendResult] = []
+        self._row_iids: list[str] = []
+        self._run_accounts: list[MailAccount] = []
+        self._run_date: dt.date = dt.date.today()
         self._total_in_run = 0
         self._processed_in_run = 0
         self._sent_in_run = 0
@@ -78,7 +87,7 @@ class SendView(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.grid(row=0, column=0, sticky="ew", padx=22, pady=(18, 6))
         ctk.CTkLabel(
-            header, text="4. Gửi hàng loạt & Báo cáo kết quả", font=FONT_TITLE, text_color=COLOR_TEXT
+            header, text="4. Gửi hàng loạt & Kiểm tra mail trả lại", font=FONT_TITLE, text_color=COLOR_TEXT
         ).pack(anchor="w")
         self._overview_label = ctk.CTkLabel(header, text="", font=FONT_BODY, text_color=COLOR_MUTED)
         self._overview_label.pack(anchor="w", pady=(3, 0))
@@ -131,9 +140,9 @@ class SendView(ctk.CTkFrame):
     def _build_delay_row(self, card: ctk.CTkBaseClass) -> None:
         ctk.CTkLabel(
             card, text="Delay giữa mỗi mail (giây):", font=FONT_BODY, text_color=COLOR_TEXT
-        ).grid(row=1, column=0, sticky="w", padx=16, pady=(4, 14))
+        ).grid(row=1, column=0, sticky="w", padx=16, pady=(4, 6))
         delay_frame = ctk.CTkFrame(card, fg_color="transparent")
-        delay_frame.grid(row=1, column=1, columnspan=3, sticky="w", padx=8, pady=(4, 14))
+        delay_frame.grid(row=1, column=1, columnspan=3, sticky="w", padx=8, pady=(4, 6))
 
         ctk.CTkLabel(delay_frame, text="Từ:", font=FONT_SMALL, text_color=COLOR_MUTED).pack(
             side="left", padx=(0, 4)
@@ -147,10 +156,19 @@ class SendView(ctk.CTkFrame):
         self._delay_max_entry.pack(side="left", padx=(0, 12))
         ctk.CTkLabel(
             delay_frame,
-            text="(Nên để 2–5 giây để Gmail/Outlook không đánh dấu spam)",
+            text="(Nên để 2–5 giây để tránh bị chặn spam)",
             font=FONT_SMALL,
             text_color=COLOR_MUTED,
         ).pack(side="left")
+
+        self._auto_bounce_var = ctk.BooleanVar(value=True)
+        ctk.CTkCheckBox(
+            card,
+            text="Tự động kiểm tra Hộp thư đến (IMAP) phát hiện mail bị trả lại (550 / địa chỉ không tồn tại) sau khi gửi 15 giây",
+            variable=self._auto_bounce_var,
+            font=FONT_SMALL,
+            text_color=COLOR_TEXT,
+        ).grid(row=2, column=0, columnspan=4, sticky="w", padx=16, pady=(2, 12))
 
     def _build_controls_and_progress(self) -> None:
         box = glass_card(self)
@@ -208,14 +226,27 @@ class SendView(ctk.CTkFrame):
         )
         self._cancel_btn.pack(side="left", padx=(0, 8))
 
+        self._bounce_btn = ctk.CTkButton(
+            btn_bar,
+            text="Kiểm tra mail trả lại (Bounce)",
+            height=38,
+            corner_radius=RADIUS_BUTTON,
+            state="disabled",
+            fg_color=COLOR_PRIMARY,
+            hover_color=COLOR_PRIMARY_HOVER,
+            command=self._trigger_bounce_check,
+        )
+        self._bounce_btn.pack(side="left", padx=(0, 8))
+
         self._retry_btn = ctk.CTkButton(
             btn_bar,
             text="Gửi lại mail lỗi",
             height=38,
             corner_radius=RADIUS_BUTTON,
             state="disabled",
-            fg_color=COLOR_PRIMARY,
-            hover_color=COLOR_PRIMARY_HOVER,
+            fg_color=COLOR_NEUTRAL_BTN,
+            hover_color=COLOR_NEUTRAL_BTN_HOVER,
+            text_color=COLOR_NEUTRAL_BTN_TEXT,
             command=lambda: self._start_sending(retry_failed_only=True),
         )
         self._retry_btn.pack(side="left", padx=(0, 8))
@@ -247,8 +278,8 @@ class SendView(ctk.CTkFrame):
             ("name", "Họ và tên", 150, "w", True),
             ("contract", "Số CMND/CCCD", 125, "w", True),
             ("sender", "Tài khoản gửi", 180, "w", True),
-            ("status", "Trạng thái", 110, "center", True),
-            ("detail", "Chi tiết", 230, "w", True),
+            ("status", "Trạng thái", 150, "center", True),
+            ("detail", "Chi tiết / Lý do lỗi", 260, "w", True),
         ]
         for col_id, label, width, anchor, stretch in headings:
             self._tree.heading(col_id, text=label)
@@ -295,11 +326,20 @@ class SendView(ctk.CTkFrame):
             return None, "\n".join(errors)
         return cfg, ""
 
-    def _prepare_run_ui(self, total: int) -> None:
+    def _cancel_auto_bounce_timer(self) -> None:
+        if self._auto_bounce_job is not None:
+            self.after_cancel(self._auto_bounce_job)
+            self._auto_bounce_job = None
+
+    def _prepare_run_ui(self, total: int, accounts: list[MailAccount]) -> None:
+        self._cancel_auto_bounce_timer()
         self._is_sending = True
         self._pause_event.clear()
         self._cancel_event.clear()
         self._results = []
+        self._row_iids = []
+        self._run_accounts = list(accounts)
+        self._run_date = dt.date.today()
         self._total_in_run = total
         self._processed_in_run = 0
         self._sent_in_run = 0
@@ -310,6 +350,7 @@ class SendView(ctk.CTkFrame):
 
         self._start_btn.configure(state="disabled")
         self._retry_btn.configure(state="disabled")
+        self._bounce_btn.configure(state="disabled")
         self._export_btn.configure(state="disabled")
         self._pause_btn.configure(state="normal", text="Tạm dừng")
         self._cancel_btn.configure(state="normal")
@@ -321,7 +362,11 @@ class SendView(ctk.CTkFrame):
         self._pause_btn.configure(state="disabled", text="Tạm dừng")
         self._cancel_btn.configure(state="disabled")
         self._export_btn.configure(state="normal" if self._results else "disabled")
-        has_retryable = any(r.status in ("failed", "cancelled") for r in self._results)
+        has_sent = any(r.status in ("sent", "bounced") for r in self._results)
+        self._bounce_btn.configure(
+            state="normal" if (has_sent and not self._is_checking_bounces) else "disabled"
+        )
+        has_retryable = any(r.status in ("failed", "cancelled", "bounced") for r in self._results)
         self._retry_btn.configure(state="normal" if has_retryable else "disabled")
 
     def _start_sending(self, *, retry_failed_only: bool) -> None:
@@ -358,7 +403,12 @@ class SendView(ctk.CTkFrame):
         ):
             return
 
-        self._prepare_run_ui(len(targets))
+        used_accounts = (
+            [a for a in enabled_accounts if a.id == send_config.selected_account_id]
+            if send_config.mode == "single"
+            else enabled_accounts
+        )
+        self._prepare_run_ui(len(targets), used_accounts)
         state_snapshot = self._app.app_state
 
         def worker() -> None:
@@ -378,20 +428,25 @@ class SendView(ctk.CTkFrame):
                 self._event_queue.put(("error", str(exc)))
 
         threading.Thread(target=worker, daemon=True).start()
-        self._poll_job = self.after(100, self._poll_events)
+        self._ensure_polling()
 
     def _resolve_targets(self, retry_failed_only: bool) -> list[Recipient]:
         if not retry_failed_only:
             return list(self._app.recipients)
-        failed_ids = {r.recipient_id for r in self._results if r.status in ("failed", "cancelled")}
-        return [r for r in self._app.recipients if r.id in failed_ids]
+        retry_ids = {
+            r.recipient_id for r in self._results if r.status in ("failed", "cancelled", "bounced")
+        }
+        return [r for r in self._app.recipients if r.id in retry_ids]
+
+    def _ensure_polling(self) -> None:
+        if self._poll_job is None and not self._closing:
+            self._poll_job = self.after(100, self._poll_events)
 
     def _poll_events(self) -> None:
         self._poll_job = None
         if self._closing or not self.winfo_exists():
             return
 
-        finished = False
         while True:
             try:
                 kind, payload = self._event_queue.get_nowait()
@@ -402,13 +457,23 @@ class SendView(ctk.CTkFrame):
                 self._handle_progress(payload)
             elif kind == "done" and isinstance(payload, SendSummary):
                 self._handle_done(payload)
-                finished = True
             elif kind == "error":
                 self._handle_error(str(payload))
-                finished = True
+            elif kind == "bounce_done" and isinstance(payload, tuple):
+                notices, warnings, manual = payload
+                self._handle_bounce_results(notices, warnings, manual=bool(manual))
 
-        if not finished and self._is_sending:
+        if self._is_sending or self._is_checking_bounces:
             self._poll_job = self.after(100, self._poll_events)
+
+    @staticmethod
+    def _status_display(status: str) -> str:
+        return {
+            "sent": "✓ Đã gửi đi",
+            "bounced": "✗ Bị trả lại (Bounce)",
+            "failed": "✗ Thất bại",
+            "cancelled": "Đã hủy",
+        }.get(status, status)
 
     def _handle_progress(self, result: SendResult) -> None:
         self._results.append(result)
@@ -419,8 +484,7 @@ class SendView(ctk.CTkFrame):
             self._failed_in_run += 1
 
         self._progress_bar.set(self._processed_in_run / max(1, self._total_in_run))
-        status_map = {"sent": "✓ Thành công", "failed": "✗ Thất bại", "cancelled": "Đã hủy"}
-        self._tree.insert(
+        iid = self._tree.insert(
             "",
             "end",
             values=(
@@ -429,31 +493,137 @@ class SendView(ctk.CTkFrame):
                 result.recipient_name,
                 result.contract_number,
                 result.sender_email,
-                status_map.get(result.status, result.status),
+                self._status_display(result.status),
                 result.error_message,
             ),
         )
+        self._row_iids.append(iid)
         self._tree.yview_moveto(1.0)
         self._status_label.configure(
             text=(
                 f"Đang gửi {self._processed_in_run}/{self._total_in_run}  •  "
-                f"Thành công: {self._sent_in_run}  •  Thất bại: {self._failed_in_run}"
+                f"Đã gửi đi: {self._sent_in_run}  •  Thất bại: {self._failed_in_run}"
             )
         )
 
     def _handle_done(self, summary: SendSummary) -> None:
         self._reset_run_buttons()
+        if summary.sent > 0 and self._auto_bounce_var.get():
+            self._status_label.configure(
+                text=(
+                    f"Đã gửi {summary.sent}/{summary.total} email lên máy chủ SMTP. "
+                    "Đang đợi 15 giây để tự động quét Hộp thư đến tìm mail bị trả lại (Bounce)..."
+                )
+            )
+            self._auto_bounce_job = self.after(
+                AUTO_BOUNCE_DELAY_MS, lambda: self._run_bounce_check(manual=False)
+            )
+        else:
+            self._refresh_summary_status()
+            messagebox.showinfo(
+                "Hoàn tất đợt gửi",
+                f"Đã gửi đi: {summary.sent}/{summary.total}\n"
+                f"Thất bại: {summary.failed}\n"
+                f"Đã hủy: {summary.cancelled}",
+            )
+
+    def _trigger_bounce_check(self) -> None:
+        self._cancel_auto_bounce_timer()
+        self._run_bounce_check(manual=True)
+
+    def _run_bounce_check(self, *, manual: bool) -> None:
+        self._auto_bounce_job = None
+        if self._closing or self._is_checking_bounces or self._is_sending:
+            return
+
+        sent_emails = [r.recipient_email for r in self._results if r.status in ("sent", "bounced")]
+        if not sent_emails:
+            return
+
+        accounts = self._run_accounts or [a for a in self._app.app_state.accounts if a.enabled]
+        if not accounts:
+            return
+
+        self._is_checking_bounces = True
+        self._bounce_btn.configure(state="disabled", text="Đang quét hộp thư...")
+        self._status_label.configure(
+            text="Đang kiểm tra Hộp thư đến (IMAP) để phát hiện các email bị trả lại (550 / Bounce)..."
+        )
+        run_date = self._run_date
+
+        def worker() -> None:
+            try:
+                notices, warnings = self._app.bounce_checker.check_bounces(
+                    accounts=accounts,
+                    target_emails=sent_emails,
+                    since_date=run_date,
+                )
+            except Exception as exc:
+                notices, warnings = {}, [f"Lỗi kiểm tra Bounce: {exc}"]
+            self._event_queue.put(("bounce_done", (notices, warnings, manual)))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._ensure_polling()
+
+    def _handle_bounce_results(
+        self,
+        notices: dict[str, BounceNotice],
+        warnings: list[str],
+        *,
+        manual: bool,
+    ) -> None:
+        self._is_checking_bounces = False
+        self._bounce_btn.configure(text="Kiểm tra mail trả lại (Bounce)")
+
+        updated_count = 0
+        for idx, res in enumerate(self._results):
+            notice = notices.get(res.recipient_email.strip().lower())
+            if notice and res.status in ("sent", "bounced"):
+                updated = replace(res, status="bounced", error_message=notice.reason)
+                self._results[idx] = updated
+                if idx < len(self._row_iids):
+                    self._tree.item(
+                        self._row_iids[idx],
+                        values=(
+                            idx + 1,
+                            updated.recipient_email,
+                            updated.recipient_name,
+                            updated.contract_number,
+                            updated.sender_email,
+                            self._status_display(updated.status),
+                            updated.error_message,
+                        ),
+                    )
+                updated_count += 1
+
+        self._reset_run_buttons()
+        self._refresh_summary_status(warnings=warnings)
+
+        bounced_total = sum(1 for r in self._results if r.status == "bounced")
+        sent_ok = sum(1 for r in self._results if r.status == "sent")
+        failed = sum(1 for r in self._results if r.status == "failed")
+
+        if manual or bounced_total > 0 or warnings:
+            warn_text = ("\n\nCảnh báo IMAP:\n" + "\n".join(warnings)) if warnings else ""
+            messagebox.showinfo(
+                "Kết quả kiểm tra mail trả lại (Bounce)",
+                f"Đã gửi thành công (không bị trả lại): {sent_ok}/{len(self._results)}\n"
+                f"Bị trả lại (Bounce / email không tồn tại): {bounced_total}\n"
+                f"Lỗi SMTP trực tiếp: {failed}{warn_text}",
+            )
+
+    def _refresh_summary_status(self, warnings: list[str] | None = None) -> None:
+        total = len(self._results)
+        sent_ok = sum(1 for r in self._results if r.status == "sent")
+        bounced = sum(1 for r in self._results if r.status == "bounced")
+        failed = sum(1 for r in self._results if r.status == "failed")
+        cancelled = sum(1 for r in self._results if r.status == "cancelled")
+        suffix = f"  •  ⚠ {warnings[0]}" if warnings else ""
         self._status_label.configure(
             text=(
-                f"Hoàn tất! Tổng: {summary.total}  •  Thành công: {summary.sent}  •  "
-                f"Thất bại: {summary.failed}  •  Đã hủy: {summary.cancelled}"
+                f"Tổng: {total}  •  Thành công: {sent_ok}  •  "
+                f"Bị trả lại (Bounce): {bounced}  •  Thất bại: {failed}  •  Hủy: {cancelled}{suffix}"
             )
-        )
-        messagebox.showinfo(
-            "Hoàn tất đợt gửi",
-            f"Thành công: {summary.sent}/{summary.total}\n"
-            f"Thất bại: {summary.failed}\n"
-            f"Đã hủy: {summary.cancelled}",
         )
 
     def _handle_error(self, message: str) -> None:
@@ -503,6 +673,7 @@ class SendView(ctk.CTkFrame):
 
     def shutdown(self) -> None:
         self._closing = True
+        self._cancel_auto_bounce_timer()
         self._cancel_event.set()
         self._pause_event.clear()
         if self._poll_job is not None:

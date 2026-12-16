@@ -67,6 +67,7 @@ CONTRACT_HEADER_ALIASES = {
     "contract_no",
     "contract_id",
 }
+CCCD_HEADER_ALIASES = {"so_cmnd_cccd", "cmnd_cccd", "so_cccd", "cccd"}
 
 
 class _HtmlTableParser(HTMLParser):
@@ -138,6 +139,8 @@ def _row_to_recipient(raw_headers: list[str], values: list[str]) -> Recipient | 
         val = (raw_val or "").strip()
         if not key:
             continue
+        if key in CCCD_HEADER_ALIASES and val.isdigit() and 10 <= len(val) <= 11:
+            val = val.zfill(12)
         columns.append((clean_header, val))
 
         if key in EMAIL_HEADER_ALIASES and not email:
@@ -410,7 +413,8 @@ def export_sample_csv(path: Path) -> None:
 
 def _report_rows(results: Sequence[SendResult]) -> list[list[str]]:
     status_labels = {
-        "sent": "Thành công",
+        "sent": "Đã gửi đi",
+        "bounced": "Bị trả lại (Bounce)",
         "failed": "Thất bại",
         "cancelled": "Đã hủy",
         "pending": "Chờ gửi",

@@ -9,6 +9,7 @@ from tkinter import ttk
 import customtkinter as ctk
 
 from bulk_mailer import __version__
+from bulk_mailer.bounce_checker import BounceCheckerService
 from bulk_mailer.config_store import ConfigStore
 from bulk_mailer.credential_store import CredentialStore, KeyringCredentialStore
 from bulk_mailer.mailer_service import BulkMailerService
@@ -71,6 +72,7 @@ class BulkMailerApp(ctk.CTk):
         self.config_store = config_store or ConfigStore()
         self.credential_store = credential_store or KeyringCredentialStore()
         self.mailer_service = BulkMailerService(self.credential_store)
+        self.bounce_checker = BounceCheckerService(self.credential_store)
 
         self.app_state: AppState = self.config_store.load()
         self.recipients: list[Recipient] = []
